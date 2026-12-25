@@ -1,0 +1,36 @@
+name: ARM64 images
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_base_url:
+        description: Public origin compiled into the web image
+        required: true
+        default: https://pr1sm.tech
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build ARM64 images
+        env:
+          APP_BASE_URL: ${{ inputs.app_base_url }}
+        run: |
+          docker buildx build --platform linux/arm64 --load -f Dockerfile.web --build-arg NEXT_PUBLIC_APP_BASE_URL="$APP_BASE_URL" -t prism-web:${GITHUB_SHA::7} .
+          docker buildx build --platform linux/arm64 --load -f Dockerfile.worker -t prism-worker:${GITHUB_SHA::7} .
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' prism-web:${GITHUB_SHA::7})" = linux/arm64
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' prism-worker:${GITHUB_SHA::7})" = linux/arm64
+          docker save prism-web:${GITHUB_SHA::7} prism-worker:${GITHUB_SHA::7} | gzip > prism-arm64-images.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prism-arm64-${{ github.sha }}
+          path: prism-arm64-images.tar.gz
+          if-no-files-found: error
+          retention-days: 14

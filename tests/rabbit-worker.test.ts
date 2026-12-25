@@ -33,13 +33,14 @@ beforeAll(async () => {
     })
     .withExposedPorts(5672, 15672)
     .withWaitStrategy(Wait.forLogMessage(/Server startup complete/))
+    .withStartupTimeout(180_000)
     .start();
   url =
     "amqp://test:test@" + broker.getHost() + ":" + broker.getMappedPort(5672);
   observer = await connect(url);
   vi.doMock("@/env", () => ({ env: { GITHUB_WEBHOOK_SECRET: "secret" } }));
   vi.doMock("@/lib/db", () => ({ prisma: database.db }));
-});
+}, 300_000);
 afterAll(async () => {
   await observer?.close();
   await broker?.stop();
