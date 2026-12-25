@@ -2,7 +2,6 @@ import "server-only";
 
 import prisma from "@/lib/db";
 
-export type SubscriptionTier = "FREE" | "PRO";
 export type SubscriptionStatus = "ACTIVE" | "CANCELED" | "EXPIRED";
 
 export interface UserLimits {
@@ -21,17 +20,18 @@ export interface UserLimits {
   };
 }
 
-import { TIER_LIMITS } from "./limits";
+import { activeTier, TIER_LIMITS, type SubscriptionTier } from "./limits";
+export type { SubscriptionTier } from "./limits";
 export async function getUserTier(userId: string): Promise<SubscriptionTier> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { subscriptionTier: true, paidThrough: true },
   });
 
-  return user?.subscriptionTier === "PRO" &&
-    (!user.paidThrough || user.paidThrough > new Date())
-    ? "PRO"
-    : "FREE";
+  return activeTier(
+    user?.subscriptionTier ?? "FREE",
+    user?.paidThrough ?? null,
+  );
 }
 
 async function getUserUsage(userId: string) {

@@ -4,7 +4,19 @@ export const TIER_LIMITS = {
     reviewsPerRepo: 5,
   },
   PRO: {
-    repositories: null, // unlimited
-    reviewsPerRepo: null, // unlimited
+    // Keep the paid/sandbox tier finite so checkout testing cannot create
+    // unbounded model and embedding usage.
+    repositories: 10,
+    reviewsPerRepo: 25,
   },
 } as const;
+
+export type SubscriptionTier = keyof typeof TIER_LIMITS;
+
+export function activeTier(
+  tier: SubscriptionTier,
+  paidThrough: Date | null,
+  now = new Date(),
+): SubscriptionTier {
+  return tier === "PRO" && (!paidThrough || paidThrough > now) ? "PRO" : "FREE";
+}
