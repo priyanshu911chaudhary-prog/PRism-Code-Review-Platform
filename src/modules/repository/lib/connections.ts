@@ -1,6 +1,6 @@
 import "server-only";
 import type { PrismaClient, Prisma } from "@/generated/prisma/client";
-import { TIER_LIMITS } from "@/modules/payment/lib/limits";
+import { activeTier, TIER_LIMITS } from "@/modules/payment/lib/limits";
 
 interface GitHubRepository {
   id: number;
@@ -48,11 +48,10 @@ export async function connect(
         });
       if (!existing) {
         const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
-        const paid =
-          user.subscriptionTier === "PRO" &&
-          (!user.paidThrough || user.paidThrough > new Date());
+        const tier = activeTier(user.subscriptionTier, user.paidThrough);
         const count = await tx.repository.count({ where: { userId } });
-        if (!paid && count >= TIER_LIMITS.FREE.repositories)
+        const repositoryLimit = TIER_LIMITS[tier].repositories;
+        if (count >= repositoryLimit)
           throw new Error("Repository limit reached");
         await tx.userUsage.upsert({
           where: { userId },
