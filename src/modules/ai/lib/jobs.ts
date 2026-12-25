@@ -1,6 +1,6 @@
 import "server-only";
 import { type PrismaClient, Prisma } from "@/generated/prisma/client";
-import { TIER_LIMITS } from "@/modules/payment/lib/limits";
+import { activeTier, TIER_LIMITS } from "@/modules/payment/lib/limits";
 
 export function reserveReview(
   db: PrismaClient,
@@ -50,13 +50,16 @@ export async function reserveReviewOutcome(
     where: { repositoryId_prNumber_headSha_privateReview: key },
   });
   if (existing) return { status: "existing", review: existing } as const;
-  const paid =
-    repository.user.subscriptionTier === "PRO" &&
-    (!repository.user.paidThrough || repository.user.paidThrough > new Date());
+  const tier = activeTier(
+    repository.user.subscriptionTier,
+    repository.user.paidThrough,
+  );
   const charge = await tx.repositoryReviewUsage.updateMany({
     where: {
       repositoryId,
-      ...(paid ? {} : { count: { lt: TIER_LIMITS.FREE.reviewsPerRepo } }),
+      count: {
+        lt: TIER_LIMITS[tier].reviewsPerRepo,
+      },
     },
     data: { count: { increment: 1 } },
   });
