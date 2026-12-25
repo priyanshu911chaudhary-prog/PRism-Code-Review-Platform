@@ -39,3 +39,28 @@ test("H7 reserves five of twenty distinct jobs and refunds a terminal failure on
     }),
   ).toMatchObject({ count: 4 });
 });
+
+test("active Pro subscriptions are capped at twenty-five reviews per repository", async () => {
+  const { reserveReview } = await import("../src/modules/ai/lib/jobs");
+  const user = await createUser(database.db);
+  await database.db.user.update({
+    where: { id: user.id },
+    data: {
+      subscriptionTier: "PRO",
+      paidThrough: new Date(Date.now() + 86400000),
+    },
+  });
+  const repo = await createRepository(database.db, user.id);
+  const results = await Promise.all(
+    Array.from({ length: 35 }, (_, i) =>
+      reserveReview(database.db, repo.id, 2, `pro-${i}`),
+    ),
+  );
+
+  expect(results.filter(Boolean)).toHaveLength(25);
+  expect(
+    await database.db.repositoryReviewUsage.findUniqueOrThrow({
+      where: { repositoryId: repo.id },
+    }),
+  ).toMatchObject({ count: 25 });
+});
