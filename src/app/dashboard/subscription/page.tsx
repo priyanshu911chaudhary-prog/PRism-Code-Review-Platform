@@ -51,8 +51,8 @@ const PLAN_FEATURES = {
     { name: "AI code reviews", included: true },
   ],
   pro: [
-    { name: "Unlimited repositories", included: true },
-    { name: "Unlimited code reviews", included: true },
+    { name: "Up to 10 repositories", included: true },
+    { name: "Up to 25 reviews per repository", included: true },
     { name: "AI code reviews", included: true },
   ],
 };
@@ -261,7 +261,7 @@ export default function SubscriptionPage() {
             </CardTitle>
             <CardDescription>
               {isPro
-                ? "You have access to all premium features."
+                ? "Your Pro plan includes higher usage limits."
                 : "You are currently on the free tier."}
             </CardDescription>
           </CardHeader>
@@ -269,14 +269,10 @@ export default function SubscriptionPage() {
             <div className="mt-4 flex items-center justify-between text-sm font-medium">
               <span>Repositories Limit</span>
               <span>
-                {isPro
-                  ? "Unlimited"
-                  : `${repositoriesCount} / ${repositoriesLimit}`}
+                {`${repositoriesCount} / ${repositoriesLimit}`}
               </span>
             </div>
-            {!isPro && (
-              <Progress value={repositoriesPercentage} className="h-2 mt-2" />
-            )}
+            <Progress value={repositoriesPercentage} className="h-2 mt-2" />
           </CardContent>
         </Card>
 
@@ -411,7 +407,9 @@ export default function SubscriptionPage() {
               <CardTitle className="text-xl flex items-center gap-2">
                 Pro
               </CardTitle>
-              <CardDescription>No repository or review quota.</CardDescription>
+              <CardDescription>
+                Higher limits for repositories and reviews, with fair-use caps.
+              </CardDescription>
             </CardHeader>
             <CardContent className="flex-1 space-y-6">
               <div className="text-3xl font-bold">See price at checkout</div>
