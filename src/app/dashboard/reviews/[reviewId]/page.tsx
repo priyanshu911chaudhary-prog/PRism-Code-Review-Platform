@@ -27,6 +27,7 @@ export default async function ReviewDetailPage({
         title={detail.prTitle}
         description={
           detail.repository +
+          (detail.disconnected ? " · Disconnected" : "") +
           " · " +
           detail.headSha +
           " · " +

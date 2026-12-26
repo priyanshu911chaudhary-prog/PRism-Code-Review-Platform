@@ -4,12 +4,13 @@ type BillingPeriod = Pick<
   Subscription,
   "id" | "productId" | "status" | "cancelAtPeriodEnd" | "currentPeriodEnd"
 > &
-  Partial<Pick<Subscription, "endedAt" | "endsAt">>;
+  Partial<Pick<Subscription, "endedAt" | "endsAt" | "currentPeriodStart">>;
 export const freeEntitlement = {
   subscriptionTier: "FREE",
   subscriptionStatus: "EXPIRED",
   polarSubscriptionId: null,
   paidThrough: null,
+  billingPeriodStart: null,
 } as const;
 
 export function entitlement(sub: BillingPeriod, productId: string, now: Date) {
@@ -33,6 +34,7 @@ export function entitlement(sub: BillingPeriod, productId: string, now: Date) {
     subscriptionStatus: sub.cancelAtPeriodEnd ? "CANCELED" : "ACTIVE",
     polarSubscriptionId: sub.id,
     paidThrough: end,
+    billingPeriodStart: sub.currentPeriodStart ?? null,
   } as const;
 }
 export async function reconcilePages(

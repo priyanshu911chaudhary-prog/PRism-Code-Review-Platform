@@ -4,22 +4,7 @@ import prisma from "@/lib/db";
 
 export type SubscriptionStatus = "ACTIVE" | "CANCELED" | "EXPIRED";
 
-export interface UserLimits {
-  tier: SubscriptionTier;
-  repositories: {
-    current: number;
-    limit: number | null; // null means unlimited
-    canAdd: boolean;
-  };
-  reviews: {
-    [repositoryId: string]: {
-      current: number;
-      limit: number | null;
-      canAdd: boolean;
-    };
-  };
-}
-
+import { reviewBalances } from "./usage";
 import { activeTier, TIER_LIMITS, type SubscriptionTier } from "./limits";
 export type { SubscriptionTier } from "./limits";
 export async function getUserTier(userId: string): Promise<SubscriptionTier> {
@@ -34,45 +19,41 @@ export async function getUserTier(userId: string): Promise<SubscriptionTier> {
   );
 }
 
-async function getUserUsage(userId: string) {
-  return prisma.userUsage.upsert({
-    where: { userId },
-    create: { userId },
-    update: {},
-  });
-}
-
-export async function getRemainingLimits(userId: string): Promise<UserLimits> {
-  const tier = await getUserTier(userId);
-  const usage = await getUserUsage(userId);
-
-  const limits: UserLimits = {
-    tier,
-    repositories: {
-      current: usage.repositoriesCount,
-      limit: tier === "PRO" ? null : TIER_LIMITS.FREE.repositories,
-      canAdd:
-        tier === "PRO" ||
-        usage.repositoriesCount < TIER_LIMITS.FREE.repositories,
+export async function getRemainingLimits(userId: string) {
+  return prisma.$transaction(
+    async (tx) => {
+      const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+      const { tier, account, byId, perRepo } = await reviewBalances(tx, user);
+      const repos = await tx.repository.findMany({
+        where: { userId },
+        select: { id: true, fullName: true, disconnectedAt: true },
+        orderBy: [
+          { disconnectedAt: { sort: "desc", nulls: "first" } },
+          { fullName: "asc" },
+        ],
+      });
+      const current = repos.filter((r) => !r.disconnectedAt).length;
+      const limit = TIER_LIMITS[tier].repositories;
+      return {
+        tier,
+        account,
+        periodEnd: tier === "PRO" ? user.paidThrough : null,
+        repositories: { current, limit, canAdd: current < limit },
+        reviews: repos.map((repo) => {
+          const { current, pending } = byId.get(repo.id)!;
+          return {
+            ...repo,
+            current,
+            pending,
+            limit: perRepo,
+            remaining: Math.max(
+              0,
+              Math.min(perRepo - current, account.limit - account.current),
+            ),
+          };
+        }),
+      };
     },
-    reviews: {},
-  };
-
-  // Get all user's repositories
-  const repositories = await prisma.repository.findMany({
-    where: { userId },
-    select: { id: true, reviewUsage: { select: { count: true } } },
-  });
-
-  // Calculate limits for each repository
-  for (const repo of repositories) {
-    const currentCount = repo.reviewUsage?.count ?? 0;
-    limits.reviews[repo.id] = {
-      current: currentCount,
-      limit: tier === "PRO" ? null : TIER_LIMITS.FREE.reviewsPerRepo,
-      canAdd: tier === "PRO" || currentCount < TIER_LIMITS.FREE.reviewsPerRepo,
-    };
-  }
-
-  return limits;
+    { isolationLevel: "RepeatableRead" },
+  );
 }

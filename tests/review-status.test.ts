@@ -370,6 +370,20 @@ test("review dashboard reads only the owner's projected rows and safely paginate
     reviews: [],
     next: null,
   });
+  await db.repository.update({
+    where: { id: repo.id },
+    data: { disconnectedAt: new Date() },
+  });
+  expect((await listReviews({ connection: "Connected" })).reviews).toHaveLength(
+    0,
+  );
+  expect(
+    (await listReviews({ connection: "Disconnected" })).reviews,
+  ).toHaveLength(2);
+  expect(await getReviewDetail("status-b")).toMatchObject({
+    disconnected: true,
+    markdown: "Historical result",
+  });
   await expect(listReviews({ limit: 51 })).rejects.toThrow();
   userId = null;
   await expect(listReviews()).rejects.toThrow("User not authenticated");

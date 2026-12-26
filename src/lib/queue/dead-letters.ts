@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { finishInTransaction } from "@/modules/ai/lib/jobs";
+import { chargeReview, finishInTransaction } from "@/modules/ai/lib/jobs";
 import { failIndex } from "./index-recovery";
 import { isReviewJob, jobs, type Job } from "./contracts";
 export interface DeadLetter {
@@ -7,11 +7,12 @@ export interface DeadLetter {
   job: Job;
   targetId: string;
   attempt: number;
+  intent?: string;
   deliveryLimitExceeded?: boolean;
 }
 
 export async function storeLetter(db: PrismaClient, letter: DeadLetter) {
-  const { deliveryLimitExceeded, ...record } = letter;
+  const { deliveryLimitExceeded, intent, ...record } = letter;
   await db.$transaction(async (tx) => {
     const inserted = await tx.queueDeadLetter.createMany({
       data: record,
@@ -23,7 +24,7 @@ export async function storeLetter(db: PrismaClient, letter: DeadLetter) {
     if (isReviewJob(record.job)) {
       await finishInTransaction(tx, record.targetId, "FAILED", reason);
     } else if (record.job === "index-repo") {
-      await failIndex(tx, record.targetId, reason);
+      await failIndex(tx, record.targetId, reason, intent);
     }
   });
 }
@@ -36,11 +37,31 @@ export async function replayLetter(db: PrismaClient, id: string) {
     if (letter.replayedAt) return "Already replayed";
     const job = jobs.find((j) => j === letter.job);
     if (!job) throw Error("Unknown job");
-    // Only the failed target may transition. A replay keeps the original refund.
+    let period: Date | null = null;
+    if (isReviewJob(job)) {
+      const [current] = await tx.$queryRaw<
+        { id: string; userId: string }[]
+      >`SELECT r.id,r."userId" FROM repository r JOIN review j ON j."repositoryId"=r.id WHERE j.id=${letter.targetId} AND r."disconnectedAt" IS NULL AND r.generation=j.generation AND j.status='FAILED' AND j."quotaRefunded" FOR KEY SHARE OF r`;
+      if (!current)
+        throw Error("Target is missing or is not in a failed state");
+      await tx.$queryRaw`SELECT id FROM "user" WHERE id=${current.userId} FOR UPDATE`;
+      const charge = await chargeReview(tx, current.userId, current.id);
+      if (charge.status !== "charged") throw Error("Review limit reached");
+      period = charge.period;
+    }
     const { count } = isReviewJob(job)
       ? await tx.review.updateMany({
-          where: { id: letter.targetId, status: "FAILED" },
-          data: { status: "QUEUED", error: null, quotaRefunded: true },
+          where: {
+            id: letter.targetId,
+            status: "FAILED",
+            repository: { disconnectedAt: null },
+          },
+          data: {
+            status: "QUEUED",
+            error: null,
+            quotaRefunded: false,
+            proPeriod: period,
+          },
         })
       : job === "dispatch-review"
         ? {
@@ -60,6 +81,7 @@ export async function replayLetter(db: PrismaClient, id: string) {
           : await tx.repository.updateMany({
               where: {
                 id: letter.targetId,
+                disconnectedAt: null,
                 indexedAt: null,
                 indexError: { not: null },
               },

@@ -35,7 +35,12 @@ export interface CommentTarget {
 
 export function completePrivateReview(db: PrismaClient, id: string) {
   return db.review.updateMany({
-    where: { id, privateReview: true, status: "POSTING" },
+    where: {
+      id,
+      privateReview: true,
+      status: "POSTING",
+      repository: { disconnectedAt: null },
+    },
     data: {
       status: "DONE",
       graphState: Prisma.DbNull,
@@ -58,7 +63,7 @@ export async function publishReview(
     async (tx) => {
       const locked = await tx.$queryRaw<
         { id: string }[]
-      >`SELECT r.id FROM repository r JOIN review j ON j."repositoryId"=r.id WHERE j.id=${id} FOR UPDATE OF r,j`;
+      >`SELECT r.id FROM repository r JOIN review j ON j."repositoryId"=r.id WHERE j.id=${id} AND r."disconnectedAt" IS NULL AND r.generation=j.generation FOR UPDATE OF r,j`;
       if (!locked.length) return "SUPERSEDED";
       const job = await tx.review.findUniqueOrThrow({ where: { id } });
       if (job.privateReview) throw Error("Private reviews cannot be published");

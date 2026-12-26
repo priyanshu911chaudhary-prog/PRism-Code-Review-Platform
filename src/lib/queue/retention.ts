@@ -15,7 +15,7 @@ export async function purgeExpired(
       const outbox =
         await tx.$executeRaw`DELETE FROM "QueueOutbox" o WHERE o."publishedAt"<${cutoff}
        AND NOT EXISTS (SELECT 1 FROM repository r WHERE o.job='index-repo' AND r.id=o."targetId"
-       AND r."indexError" IS NULL AND r."lastIndexIntent" IS DISTINCT FROM o.id)
+       AND r."disconnectedAt" IS NULL AND r."indexError" IS NULL AND r."lastIndexIntent" IS DISTINCT FROM o.id)
        AND NOT EXISTS (SELECT 1 FROM "GithubDelivery" d WHERE o.job='dispatch-review'
        AND d.id=o."targetId" AND d."githubId" IS NOT NULL)`;
       const receipts = await tx.githubDelivery.deleteMany({

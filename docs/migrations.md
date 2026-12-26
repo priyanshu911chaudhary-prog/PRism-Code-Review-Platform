@@ -25,7 +25,11 @@ A SQL failure rolls the transaction back. Check PostgreSQL and Prisma migration 
 
 After a successful upgrade, switching to the previous binary alone is unsafe. It writes free-form statuses and JSON counters and expects globally unique GitHub IDs. Prefer a forward correction. To restore the pre-upgrade backup, pause writers and workers, save post-upgrade changes separately, restore the database, then deploy the matching application and worker versions. Reconcile deliveries and billing activity received since the backup.
 
-Rollback cannot reconstruct original enum casing, historical head SHAs or remote comment IDs for legacy reviews. A database restore cannot undo posted or edited GitHub comments, retract queued events, restore a deleted remote hook, or recover a previous webhook secret from GitHub. Reconfigure affected hooks with the intended secret. Disconnect permanently deletes the local review history for that connection.
+Rollback cannot reconstruct original enum casing, historical head SHAs or remote comment IDs for legacy reviews. A database restore cannot undo posted or edited GitHub comments, retract queued events, restore a deleted remote hook, or recover a previous webhook secret from GitHub. Reconfigure affected hooks with the intended secret. Disconnect retains review history and quota records. Previously deleted reviews require a backup for recovery.
+
+## Repository history rollout
+
+Before migration 202612260001, pause web intake, drain queued and in-flight work and stop both services. Back up PostgreSQL and rehearse on a restored copy. Run `npx prisma migrate deploy` once. Upgrade the web and worker together. Older versions would treat archived connections as active. Preview `npm run reconcile:billing -- --dry-run` and run `npm run reconcile:billing -- --apply` before reopening intake. Confirm each active Polar account has a billing period start. Reconciliation tags existing charges in the verified active Pro period. Older unclassified charges remain in the historical Free balance because the old schema did not track the tier at reservation. Compare active counts, usage and history, check both services and test a disconnect and reconnect. After the first disconnect use a forward fix or a coordinated restore with hook, queue and vector reconciliation. Never roll back only the application.
 
 ## Secure index rollout
 

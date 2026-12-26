@@ -29,7 +29,7 @@ async function signedInUser() {
 export async function reviewRequestOptions() {
   const userId = await signedInUser();
   const repositories = await prisma.repository.findMany({
-    where: { userId },
+    where: { userId, disconnectedAt: null },
     orderBy: [{ fullName: "asc" }, { id: "asc" }],
     select: { id: true, fullName: true },
   });
@@ -43,8 +43,8 @@ export async function requestReview(input: unknown) {
   if (env.REVIEW_DISABLED) return { status: "disabled" } as const;
   const { repositoryId, prNumber, privateReview } = parsed.data;
   const repo = await prisma.repository.findFirst({
-    where: { id: repositoryId, userId },
-    select: { id: true, githubId: true },
+    where: { id: repositoryId, userId, disconnectedAt: null },
+    select: { id: true, githubId: true, generation: true },
   });
   if (!repo) return { status: "missing" } as const;
 
@@ -76,6 +76,7 @@ export async function requestReview(input: unknown) {
         head.data,
         userId,
         privateReview,
+        repo.generation,
       ),
     { maxWait: 30000 },
   );

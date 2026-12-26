@@ -12,15 +12,20 @@ export async function dispatchReview(db: PrismaClient, id: string) {
       const connections = await tx.repository.findMany({
         where: {
           githubId: delivery.githubId,
-          createdAt: { lte: delivery.receivedAt },
+          disconnectedAt: null,
+          connectedAt: { lte: delivery.receivedAt },
         },
         select: { id: true },
-        orderBy: { id: "asc" },
+        orderBy: { userId: "asc" },
       });
       for (const { id: repositoryId } of connections) {
         await tx.$queryRaw`SELECT id FROM repository WHERE id = ${repositoryId} FOR KEY SHARE`;
         const controls = await tx.repository.findUnique({
-          where: { id: repositoryId },
+          where: {
+            id: repositoryId,
+            disconnectedAt: null,
+            connectedAt: { lte: delivery.receivedAt },
+          },
           select: { reviewsPaused: true, skipDraftReviews: true },
         });
         if (!controls) continue;

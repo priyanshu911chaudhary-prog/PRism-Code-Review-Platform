@@ -12,6 +12,7 @@ import type { Handler, Job } from "@/lib/queue/contracts";
 import { failIndex } from "@/lib/queue/index-recovery";
 import { finishInTransaction } from "@/modules/ai/lib/jobs";
 import { type CommentTarget } from "@/modules/ai/lib/publish";
+import { reviewBalances } from "@/modules/payment/lib/usage";
 import { dispatchReview } from "@/modules/github/lib/dispatch-review";
 
 type Connection = Pick<
@@ -53,6 +54,10 @@ export function handlers(
           const review = await tx.review.findUnique({
             where: { id },
             select: {
+              generation: true,
+              repository: {
+                select: { generation: true, disconnectedAt: true },
+              },
               graphState: true,
               status: true,
               pipeline: true,
@@ -61,6 +66,8 @@ export function handlers(
           });
           if (
             !review ||
+            review.repository.disconnectedAt ||
+            review.generation !== review.repository.generation ||
             Boolean(review.privateReview) !== privateReview ||
             ![
               "QUEUED",
@@ -113,19 +120,57 @@ export function handlers(
     "generate-review": reviewHandler(false),
     "generate-private-review": reviewHandler(true),
     "index-repo": {
-      async run({ id }) {
+      async run({ id, intent: expected }) {
         await db.$transaction(
           async (tx) => {
             if (id.startsWith("cleanup:")) return api.cleanup(id.slice(8), tx);
             await tx.$queryRaw`SELECT id FROM repository WHERE id=${id} FOR NO KEY UPDATE`;
             const r = await tx.repository.findUnique({ where: { id } });
-            if (!r || r.indexError) return;
+            if (!r || r.disconnectedAt || r.indexError) return;
             const intent = await tx.queueOutbox.findUnique({
               where: { job_targetId: { job: "index-repo", targetId: id } },
               select: { id: true },
             });
+            if (expected && intent?.id !== expected) return;
             if (r.indexedAt && (!intent || intent.id === r.lastIndexIntent))
               return;
+            if (intent) {
+              const user = await tx.user.findUniqueOrThrow({
+                where: { id: r.userId },
+                include: { usage: { select: { recentConnections: true } } },
+              });
+              const { account, perRepo, byId } = await reviewBalances(tx, user);
+              const usage = byId.get(id)!;
+              const hour = 3600000;
+              const recent =
+                user.usage?.recentConnections.filter(
+                  (time) => +time > Date.now() - hour,
+                ).length ?? 0;
+              // Defer repeated fresh builds during connection churn. Cleanup and
+              // in-progress snapshots must always be able to finish.
+              const exhausted =
+                account.current - account.pending >= account.limit ||
+                usage.current - usage.pending >= perRepo;
+              const churn =
+                !r.indexedAt &&
+                +r.connectedAt > Date.now() - hour &&
+                recent > account.limit;
+              if (
+                (exhausted || churn) &&
+                !(await tx.indexSnapshot.count({
+                  where: { repositoryId: id, status: "BUILDING" },
+                }))
+              ) {
+                await tx.queueOutbox.updateMany({
+                  where: { id: intent.id },
+                  data: {
+                    publishedAt: null,
+                    availableAt: new Date(Date.now() + hour),
+                  },
+                });
+                return;
+              }
+            }
             if ((await api.index(r, tx)) === false) return;
             await tx.repository.update({
               where: { id },
@@ -135,8 +180,8 @@ export function handlers(
           { timeout: 900000, maxWait: 30000 },
         );
       },
-      async failed({ id }, reason) {
-        await db.$transaction((tx) => failIndex(tx, id, reason));
+      async failed({ id, intent }, reason) {
+        await db.$transaction((tx) => failIndex(tx, id, reason, intent));
       },
     },
   };

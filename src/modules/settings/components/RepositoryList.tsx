@@ -55,15 +55,20 @@ export function RepositoryList() {
   });
 
   const disconnectMutation = useMutation({
-    mutationFn: async (repositoryId: string) => {
-      const result = await disconnectRepository(repositoryId);
+    mutationFn: async ({
+      id,
+      generation,
+    }: {
+      id: string;
+      generation: number;
+    }) => {
+      const result = await disconnectRepository(id, generation);
       if (!result.success) throw Error(result.message);
       return result;
     },
     onSuccess: (result) => {
       if (result?.success) {
-        queryClient.invalidateQueries({ queryKey: ["connected-repositories"] });
-        queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+        void queryClient.invalidateQueries();
         toast.success("Repository disconnected successfully");
       }
     },
@@ -77,8 +82,7 @@ export function RepositoryList() {
       return await disconnectAllRepositories();
     },
     onSuccess: (result) => {
-      queryClient.invalidateQueries({ queryKey: ["connected-repositories"] });
-      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+      void queryClient.invalidateQueries();
       if (result.success) {
         toast.success(result.message);
         setDisconnectAllOpen(false);
@@ -157,9 +161,9 @@ export function RepositoryList() {
                   Disconnect All Repositories?
                 </AlertDialogTitle>
                 <AlertDialogDescription>
-                  This will disconnect all your connected GitHub repositories
-                  and delete the associated webhooks. Disconnecting permanently
-                  deletes the associated review history.
+                  Disconnecting all repositories frees their slots and stops new
+                  reviews. PRism will remove their code indexes. Past reviews
+                  and usage stay on your account.
                 </AlertDialogDescription>
               </AlertDialogHeader>
 
@@ -237,9 +241,9 @@ export function RepositoryList() {
                         Disconnect {repo.name}?
                       </AlertDialogTitle>
                       <AlertDialogDescription>
-                        This will disconnect the repository and remove its
-                        associated webhook. Disconnecting permanently deletes
-                        the associated review history.
+                        Disconnecting frees a slot and stops new reviews. PRism
+                        will remove the code index. Past reviews and usage stay
+                        on your account.
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
@@ -249,7 +253,7 @@ export function RepositoryList() {
                         Cancel
                       </AlertDialogCancel>
                       <AlertDialogAction
-                        onClick={() => disconnectMutation.mutate(repo.id)}
+                        onClick={() => disconnectMutation.mutate(repo)}
                         disabled={disconnectMutation.isPending}
                         className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                       >

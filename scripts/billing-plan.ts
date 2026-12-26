@@ -9,7 +9,7 @@ type Local = Pick<
   | "subscriptionTier"
   | "subscriptionStatus"
   | "paidThrough"
->;
+> & { billingPeriodStart?: Date | null };
 type Pages = Parameters<typeof reconcilePages>[0];
 export async function reconcileUser(
   user: Local,
@@ -46,7 +46,8 @@ export async function reconcileUser(
     user.polarSubscriptionId === next.polarSubscriptionId &&
     user.subscriptionTier === next.subscriptionTier &&
     user.subscriptionStatus === next.subscriptionStatus &&
-    user.paidThrough?.getTime() === next.paidThrough?.getTime()
+    user.paidThrough?.getTime() === next.paidThrough?.getTime() &&
+    user.billingPeriodStart?.getTime() === next.billingPeriodStart?.getTime()
   )
     return "unchanged";
   const summary = JSON.stringify({
@@ -55,6 +56,7 @@ export async function reconcileUser(
     tier: next.subscriptionTier,
     status: next.subscriptionStatus,
     paidThrough: next.paidThrough,
+    billingPeriodStart: next.billingPeriodStart,
   });
   if (!apply) return "would update to " + summary;
   if (

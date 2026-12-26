@@ -44,3 +44,7 @@ Tests that need Postgres or RabbitMQ start disposable containers. The Next.js bu
 - [Security audit and verification scope](docs/security-audit.md)
 
 Review coverage describes the evidence supplied to PRism. The archived evaluation uses synthetic fixtures and automated scoring. Production deployment is pending.
+
+## Review allowances and disconnects
+
+Free accounts can connect five repositories at once and use five reviews per repository, up to 25 lifetime Free reviews. Pro allows ten active connections, 25 reviews per repository and 250 total per Polar billing cycle. Free usage resumes after Pro expires. Private and public reviews share the same limits. Pending jobs reserve capacity. Disconnecting releases a slot and retires the code index. Review history and usage remain linked to the account and GitHub repository ID, even after a rename or reconnect.

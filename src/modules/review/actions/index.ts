@@ -12,12 +12,13 @@ import { headers } from "next/headers";
 import { z } from "zod";
 
 const listInput = z.strictObject({
+  connection: z.enum(["All", "Connected", "Disconnected"]).default("All"),
   after: reviewId.optional(),
   limit: z.int().min(1).max(50).default(20),
 });
 const summaryFields = {
   id: true,
-  repository: { select: { name: true } },
+  repository: { select: { name: true, disconnectedAt: true } },
   prTitle: true,
   prNumber: true,
   prUrl: true,
@@ -38,8 +39,19 @@ async function owner() {
 }
 
 export async function listReviews(input: unknown = {}) {
-  const scope = await owner();
-  const { after, limit } = listInput.parse(input);
+  const { repository } = await owner();
+  const { after, limit, connection } = listInput.parse(input);
+  const scope = {
+    repository: {
+      ...repository,
+      disconnectedAt:
+        connection === "All"
+          ? undefined
+          : connection === "Connected"
+            ? null
+            : { not: null },
+    },
+  };
   const cursor = after
     ? await prisma.review.findFirst({
         where: { ...scope, id: after },
@@ -138,6 +150,7 @@ export async function getReviewDetail(id: unknown) {
     headSha: row.headSha.slice(0, 8),
     privateReview: row.privateReview,
     repository: row.repository.name,
+    disconnected: !!row.repository.disconnectedAt,
     prUrl: safeGitHubLink(row.prUrl),
     githubPostUrl:
       !row.privateReview && isPublished(row.status)
@@ -166,8 +179,20 @@ export async function getReviewDetail(id: unknown) {
   };
 }
 
-export async function listReviewSkips() {
-  const scope = await owner();
+export async function listReviewSkips(filter: unknown = "All") {
+  const { repository } = await owner();
+  const connection = listInput.shape.connection.parse(filter);
+  const scope = {
+    repository: {
+      ...repository,
+      disconnectedAt:
+        connection === "All"
+          ? undefined
+          : connection === "Connected"
+            ? null
+            : { not: null },
+    },
+  };
   const skips = await prisma.reviewSkip.findMany({
     where: scope,
     select: {
@@ -176,7 +201,7 @@ export async function listReviewSkips() {
       prNumber: true,
       headSha: true,
       createdAt: true,
-      repository: { select: { name: true, url: true } },
+      repository: { select: { name: true, url: true, disconnectedAt: true } },
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 20,
@@ -185,6 +210,7 @@ export async function listReviewSkips() {
     ...skip,
     headSha: skip.headSha.slice(0, 8),
     repository: repository.name,
+    disconnected: !!repository.disconnectedAt,
     prUrl: safeGitHubLink(repository.url + "/pull/" + skip.prNumber),
   }));
 }

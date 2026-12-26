@@ -11,6 +11,8 @@ export const TIER_LIMITS = {
   },
 } as const;
 
+export const ACCOUNT_REVIEWS = { FREE: 25, PRO: 250 } as const;
+
 export type SubscriptionTier = keyof typeof TIER_LIMITS;
 
 export function activeTier(

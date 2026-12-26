@@ -80,13 +80,12 @@ export async function getConnectedRepositories() {
       throw new Error("Unauthorized");
     }
     const repositories = await prisma.repository.findMany({
-      where: {
-        userId: session.user.id,
-      },
+      where: { disconnectedAt: null, userId: session.user.id },
       select: {
         id: true,
         name: true,
         owner: true,
+        generation: true,
         url: true,
         createdAt: true,
         updatedAt: true,
@@ -102,8 +101,16 @@ export async function getConnectedRepositories() {
   }
 }
 
-export async function disconnectRepository(repositoryId: string) {
-  if (!idSchema.safeParse(repositoryId).success) return invalidInput;
+export async function disconnectRepository(
+  repositoryId: string,
+  generation?: number,
+) {
+  if (
+    !idSchema.safeParse(repositoryId).success ||
+    (generation !== undefined &&
+      (!Number.isSafeInteger(generation) || generation < 1))
+  )
+    return invalidInput;
   try {
     const session = await auth.api.getSession({
       headers: await headers(),
@@ -116,8 +123,9 @@ export async function disconnectRepository(repositoryId: string) {
       session.user.id,
       repositoryId,
       await hookRemover(),
+      generation ?? 1,
     );
-    revalidatePath("/dashboard/settings", "page");
+    revalidatePath("/dashboard", "layout");
     revalidatePath("/dashboard/repository", "page");
     return {
       success: true,
@@ -142,7 +150,7 @@ export async function disconnectAllRepositories() {
       session.user.id,
       await hookRemover(),
     );
-    revalidatePath("/dashboard/settings", "page");
+    revalidatePath("/dashboard", "layout");
     revalidatePath("/dashboard/repository", "page");
     return {
       success: failed === 0,

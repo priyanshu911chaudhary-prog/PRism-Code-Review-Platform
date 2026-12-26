@@ -6,6 +6,7 @@ import { updateReviewControl } from "../actions";
 
 export function ReviewControls(props: {
   repositoryId: string;
+  generation: number;
   reviewsPaused: boolean;
   skipDraftReviews: boolean;
 }) {
@@ -42,6 +43,7 @@ export function ReviewControls(props: {
             onChange={(event) =>
               mutation.mutate({
                 id: props.repositoryId,
+                generation: props.generation,
                 control,
                 enabled: event.currentTarget.checked,
               })

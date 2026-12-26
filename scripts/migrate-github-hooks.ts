@@ -10,6 +10,7 @@ async function migrate() {
   const url = env.NEXT_PUBLIC_APP_BASE_URL + "/api/webhooks/github";
   let changed = 0;
   const repos = await prisma.repository.findMany({
+    where: { disconnectedAt: null },
     select: {
       id: true,
       githubId: true,
@@ -87,7 +88,7 @@ async function migrate() {
           },
         });
         await prisma.repository.updateMany({
-          where: { id, githubId: record.githubId },
+          where: { id, githubId: record.githubId, disconnectedAt: null },
           data,
         });
       }

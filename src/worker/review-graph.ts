@@ -43,6 +43,8 @@ export async function processReview(
         });
         if (
           !job ||
+          job.repository.disconnectedAt ||
+          job.generation !== job.repository.generation ||
           ![
             "QUEUED",
             "RUNNING",

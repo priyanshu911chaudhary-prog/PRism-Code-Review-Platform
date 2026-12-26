@@ -13,7 +13,12 @@ export async function relayOne(
       try {
         const job = jobs.find((name) => name === row.job);
         if (!job) throw Error("Unknown job");
-        await queue.publish(job, { id: row.targetId });
+        await queue.publish(job, {
+          id: row.targetId,
+          ...(job === "index-repo" && !row.targetId.startsWith("cleanup:")
+            ? { intent: row.id }
+            : {}),
+        });
       } catch {
         await tx.queueOutbox.update({
           where: { id: row.id },

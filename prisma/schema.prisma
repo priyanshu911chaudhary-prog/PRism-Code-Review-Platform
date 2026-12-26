@@ -50,6 +50,7 @@ model User {
   polarCustomerId String? @unique
   polarSubscriptionId String? @unique
   paidThrough DateTime?
+  billingPeriodStart DateTime?
   billingUpdatedAt DateTime?
 
   @@map("user")
@@ -58,6 +59,9 @@ model User {
 model Repository {
   id          String   @id @default(uuid())
   githubId    BigInt
+  connectedAt DateTime @default(now())
+  disconnectedAt DateTime?
+  generation Int @default(1)
   lastIndexIntent String?
   indexedAt DateTime?
   indexError String?
@@ -79,6 +83,7 @@ model Repository {
   reviewUsage RepositoryReviewUsage?
 
   @@unique([userId, githubId])
+  @@index([githubId, disconnectedAt])
 
   @@index([userId])
   @@map("repository")
@@ -96,6 +101,8 @@ model Review{
   context String[] @default([])
   diffOnly Boolean @default(false)
   restartCount Int @default(0)
+  proPeriod DateTime?
+  generation Int @default(1)
   quotaRefunded Boolean @default(false)
   headSha String
   privateReview Boolean @default(false)
@@ -124,6 +131,7 @@ model Review{
   @@unique([repositoryId, prNumber, headSha, privateReview])
   @@index([repositoryId, prNumber, privateReview, createdAt(sort: Desc), id(sort: Desc)], map: "review_revision_history_idx")
   @@index([repositoryId])
+  @@index([repositoryId, proPeriod, quotaRefunded])
   @@map("review")
 }
 
@@ -157,6 +165,7 @@ model UserUsage{
   userId String @unique
   user User @relation(fields:[userId], references:[id], onDelete:Cascade)
   repositoriesCount Int @default(0)
+  recentConnections DateTime[] @default([])
   reviewsCounts Json @default("{}")
 
   createdAt DateTime @default(now())

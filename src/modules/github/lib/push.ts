@@ -30,7 +30,7 @@ export async function acceptPush(
     // The worker can hold a connection lock during an external call. A push only rearms
     // the outbox. Its new intent ID remains observable even if the earlier build finishes later.
     const rows = await tx.repository.findMany({
-      where: { githubId, indexError: null },
+      where: { disconnectedAt: null, githubId, indexError: null },
       select: { id: true },
       orderBy: { id: "asc" },
     });
@@ -51,7 +51,7 @@ export async function retireGithubRepository(
       });
       if (!receipt.count) return;
       const rows = await tx.repository.findMany({
-        where: { githubId },
+        where: { disconnectedAt: null, githubId },
         select: { id: true },
         orderBy: { id: "asc" },
       });

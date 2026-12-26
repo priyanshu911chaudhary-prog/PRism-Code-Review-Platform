@@ -16,6 +16,7 @@ async function migrate() {
       subscriptionTier: true,
       subscriptionStatus: true,
       paidThrough: true,
+      billingPeriodStart: true,
     },
   });
   for (const user of users) {
@@ -39,12 +40,34 @@ async function migrate() {
         },
         pages: (id) => polarClient.subscriptions.list({ customerId: id }),
         write: async (data) =>
-          (
-            await prisma.user.updateMany({
+          prisma.$transaction(async (tx) => {
+            const written = await tx.user.updateMany({
               where: { id: user.id, updatedAt: user.updatedAt },
               data,
-            })
-          ).count === 1,
+            });
+            if (!written.count) return false;
+            // During cutover, attribute only reviews inside Polar's verified
+            // current period to Pro. Never relabel earlier Free history.
+            if (
+              user.subscriptionTier === "PRO" &&
+              !user.billingPeriodStart &&
+              data.billingPeriodStart &&
+              data.paidThrough
+            ) {
+              await tx.review.updateMany({
+                where: {
+                  repository: { userId: user.id },
+                  createdAt: {
+                    gte: data.billingPeriodStart,
+                    lt: data.paidThrough,
+                  },
+                  OR: [{ proPeriod: null }, { proPeriod: new Date(0) }],
+                },
+                data: { proPeriod: data.billingPeriodStart },
+              });
+            }
+            return true;
+          }),
       });
       console.info(user.id, outcome);
     } catch {

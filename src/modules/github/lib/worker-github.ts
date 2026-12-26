@@ -69,3 +69,46 @@ export async function getDiff(
         : null,
   };
 }
+
+export function publicationLookup(
+  client: Octokit,
+  githubId: bigint,
+  prNumber: number,
+) {
+  const target = () => repositoryPull(client, githubId, prNumber);
+  return {
+    findInline: async (marker: string) => {
+      const { args } = await target();
+      const me = (await client.rest.users.getAuthenticated()).data.id;
+      for await (const page of client.paginate.iterator(
+        client.rest.pulls.listReviews,
+        { ...args, per_page: 100 },
+      )) {
+        const match = page.data.find(
+          (v) => v.user?.id === me && v.body?.endsWith(marker),
+        );
+        if (match) return match;
+      }
+      return null;
+    },
+    find: async (marker: string) => {
+      const { args } = await target();
+      const me = (await client.rest.users.getAuthenticated()).data.id;
+      for await (const page of client.paginate.iterator(
+        client.rest.issues.listComments,
+        {
+          owner: args.owner,
+          repo: args.repo,
+          issue_number: prNumber,
+          per_page: 100,
+        },
+      )) {
+        const comment = page.data.find(
+          (c) => c.user?.id === me && c.body?.endsWith(marker),
+        );
+        if (comment) return comment;
+      }
+      return null;
+    },
+  };
+}

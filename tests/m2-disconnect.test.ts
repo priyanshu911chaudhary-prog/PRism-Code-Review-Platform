@@ -45,7 +45,12 @@ test("M2 retains failed hooks and connections added during bulk disconnect", asy
   const result = await disconnectBatch(db, user.id, remove);
   expect(result.failed).toBe(1);
   expect(peak).toBeLessThanOrEqual(4);
-  expect(await db.repository.count()).toBe(2);
+  expect(await db.repository.count({ where: { disconnectedAt: null } })).toBe(
+    2,
+  );
+  expect(
+    await db.repository.count({ where: { disconnectedAt: { not: null } } }),
+  ).toBe(7);
   expect(
     await db.repository.findUnique({ where: { id: repos[0].id } }),
   ).toBeTruthy();

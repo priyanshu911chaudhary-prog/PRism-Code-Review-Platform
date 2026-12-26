@@ -19,6 +19,7 @@ export async function backfillIndex(
 ) {
   let unavailable = 0;
   const connections = await db.repository.findMany({
+    where: { disconnectedAt: null },
     orderBy: { id: "asc" },
     select: {
       id: true,
@@ -69,7 +70,7 @@ export async function backfillIndex(
     const added = await db.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<
         { id: string }[]
-      >`SELECT id FROM repository WHERE id=${r.id} AND "indexedAt" IS NULL AND "indexError" IS NULL FOR UPDATE`;
+      >`SELECT id FROM repository WHERE id=${r.id} AND "disconnectedAt" IS NULL AND "indexedAt" IS NULL AND "indexError" IS NULL FOR UPDATE`;
       if (
         !rows.length ||
         (await tx.indexSnapshot.count({

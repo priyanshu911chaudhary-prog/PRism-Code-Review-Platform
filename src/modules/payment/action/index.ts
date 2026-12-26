@@ -17,21 +17,7 @@ export interface SubscriptionData {
     polarCustomerId: string | null;
     polarSubscriptionId: string | null;
   } | null;
-  limits: {
-    tier: "FREE" | "PRO";
-    repositories: {
-      current: number;
-      limit: number | null;
-      canAdd: boolean;
-    };
-    reviews: {
-      [repositoryId: string]: {
-        current: number;
-        limit: number | null;
-        canAdd: boolean;
-      };
-    };
-  } | null;
+  limits: Awaited<ReturnType<typeof getRemainingLimits>> | null;
 }
 
 export async function getSubscriptionData(): Promise<SubscriptionData> {

@@ -12,12 +12,14 @@ export async function disconnectBatch(
   remove: RemoveHook,
 ) {
   const initial = await db.repository.findMany({
-    where: { userId },
-    select: { id: true },
+    where: { userId, disconnectedAt: null },
+    select: { id: true, generation: true },
   });
   const limit = pLimit(4);
   const outcomes = await Promise.allSettled(
-    initial.map(({ id }) => limit(() => disconnect(db, userId, id, remove))),
+    initial.map(({ id, generation }) =>
+      limit(() => disconnect(db, userId, id, remove, generation)),
+    ),
   );
   return { failed: outcomes.filter((r) => r.status === "rejected").length };
 }

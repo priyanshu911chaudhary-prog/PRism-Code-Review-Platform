@@ -46,13 +46,16 @@ import { ErrorState } from "@/components/ErrorState";
 
 const PLAN_FEATURES = {
   free: [
-    { name: "Up to 5 repositories", included: true },
-    { name: "Up to 5 reviews per repository", included: true },
+    { name: "5 active repositories", included: true },
+    { name: "5 reviews per repository, 25 total for life", included: true },
     { name: "AI code reviews", included: true },
   ],
   pro: [
-    { name: "Up to 10 repositories", included: true },
-    { name: "Up to 25 reviews per repository", included: true },
+    { name: "10 active repositories", included: true },
+    {
+      name: "25 reviews per repository, 250 total per billing cycle",
+      included: true,
+    },
     { name: "AI code reviews", included: true },
   ],
 };
@@ -61,6 +64,7 @@ export default function SubscriptionPage() {
   const { checkout, customer } = authClient;
   const router = useRouter();
 
+  const [visible, setVisible] = useState(5);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [portalLoading, setPortalLoading] = useState(false);
   const [syncLoading, setSyncLoading] = useState(false);
@@ -267,10 +271,8 @@ export default function SubscriptionPage() {
           </CardHeader>
           <CardContent>
             <div className="mt-4 flex items-center justify-between text-sm font-medium">
-              <span>Repositories Limit</span>
-              <span>
-                {`${repositoriesCount} / ${repositoriesLimit}`}
-              </span>
+              <span>Active connections</span>
+              <span>{`${repositoriesCount} / ${repositoriesLimit}`}</span>
             </div>
             <Progress value={repositoriesPercentage} className="h-2 mt-2" />
           </CardContent>
@@ -306,6 +308,73 @@ export default function SubscriptionPage() {
         </Card>
       </div>
 
+      {data.limits && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Review usage</CardTitle>
+            <CardDescription>
+              {isPro
+                ? "Pro usage resets each billing cycle."
+                : "Free usage lasts for the lifetime of your account."}{" "}
+              Disconnecting frees a connection slot and preserves review usage.
+              {data.limits.periodEnd && (
+                <>
+                  {" "}
+                  Current period ends{" "}
+                  {new Date(data.limits.periodEnd).toLocaleDateString()}.
+                </>
+              )}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex justify-between text-sm font-medium">
+              <span>
+                Account reviews · {data.limits.account.pending} pending
+              </span>
+              <span>
+                {data.limits.account.current} / {data.limits.account.limit}
+              </span>
+            </div>
+            <Progress
+              value={Math.min(
+                100,
+                (100 * data.limits.account.current) / data.limits.account.limit,
+              )}
+              className="h-2"
+            />
+            {data.limits.account.current >= data.limits.account.limit && (
+              <p className="text-sm">Account review limit reached.</p>
+            )}
+            <ul className="divide-y">
+              {data.limits.reviews.slice(0, visible).map((repo) => (
+                <li
+                  key={repo.id}
+                  className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="break-all font-medium">{repo.fullName}</p>
+                    <p className="text-muted-foreground">
+                      {repo.disconnectedAt ? "Disconnected" : "Connected"} ·{" "}
+                      {repo.pending} pending · {repo.remaining} remaining
+                    </p>
+                  </div>
+                  <span className="tabular-nums">
+                    {repo.current} / {repo.limit}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {visible < data.limits.reviews.length && (
+              <Button
+                variant="outline"
+                onClick={() => setVisible((n) => n + 10)}
+              >
+                Show more repositories
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
       <div className="py-4">
         <h2 className="text-2xl font-bold tracking-tight mb-6">
           Available Plans

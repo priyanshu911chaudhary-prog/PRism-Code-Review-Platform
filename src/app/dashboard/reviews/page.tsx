@@ -15,14 +15,15 @@ import { isActiveReview, reviewStatusLabel } from "@/modules/review/lib/status";
 const skipReasons = {
   PAUSED: "Automatic reviews were paused.",
   DRAFT: "This pull request was a draft.",
-  QUOTA: "This repository reached its review limit.",
+  QUOTA: "The account or repository reached its review limit.",
 };
 
 export default function ReviewPage() {
+  const [connection, setConnection] = useState("All");
   const [after, setAfter] = useState<string>();
   const { data, isPending, isError, isFetching, refetch } = useQuery({
-    queryKey: ["reviews", after],
-    queryFn: () => listReviews(after ? { after } : {}),
+    queryKey: ["reviews", connection, after],
+    queryFn: () => listReviews({ after, connection }),
     refetchInterval: (query) =>
       !after &&
       query.state.data?.reviews.some((review) => isActiveReview(review.status))
@@ -32,8 +33,8 @@ export default function ReviewPage() {
     refetchOnWindowFocus: true,
   });
   const skips = useQuery({
-    queryKey: ["skipped-reviews"],
-    queryFn: listReviewSkips,
+    queryKey: ["skipped-reviews", connection],
+    queryFn: () => listReviewSkips(connection),
   });
 
   return (
@@ -43,6 +44,22 @@ export default function ReviewPage() {
         description="Follow review progress and open published feedback."
       />
       <RequestReviewForm />
+      <div className="flex flex-wrap gap-2" aria-label="Repository connection">
+        {["All", "Connected", "Disconnected"].map((label) => (
+          <Button
+            key={label}
+            size="sm"
+            variant={connection === label ? "default" : "outline"}
+            aria-pressed={connection === label}
+            onClick={() => {
+              setConnection(label);
+              setAfter(undefined);
+            }}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
       <div className="flex flex-wrap gap-2">
         <Button
           variant="outline"
@@ -90,6 +107,9 @@ export default function ReviewPage() {
                     {skip.repository} #{skip.prNumber}
                   </span>
                 )}
+                {skip.disconnected && (
+                  <Badge variant="outline">Disconnected</Badge>
+                )}
                 <code>{skip.headSha}</code>
                 <span>{skipReasons[skip.reason]} No quota used.</span>
                 <time
@@ -111,7 +131,9 @@ export default function ReviewPage() {
         <p>
           {after
             ? "No older reviews are available."
-            : "No reviews recorded yet. Open a pull request or push a new commit to an open pull request in a connected repository."}
+            : connection !== "All"
+              ? "No reviews match this filter."
+              : "No reviews recorded yet. Open a pull request or push a new commit to an open pull request in a connected repository."}
         </p>
       )}
       <div className="grid gap-4">
@@ -120,6 +142,9 @@ export default function ReviewPage() {
             <CardHeader>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm text-muted-foreground">
+                  {review.repository.disconnectedAt && (
+                    <Badge variant="outline">Disconnected</Badge>
+                  )}{" "}
                   {review.repository.name} #{review.prNumber}
                 </span>
                 <Badge

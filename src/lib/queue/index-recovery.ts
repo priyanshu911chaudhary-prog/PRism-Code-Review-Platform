@@ -4,6 +4,7 @@ export async function failIndex(
   tx: Prisma.TransactionClient,
   id: string,
   reason: string,
+  intent?: string,
 ) {
   if (id.startsWith("cleanup:")) {
     await tx.indexSnapshot.updateMany({
@@ -14,7 +15,7 @@ export async function failIndex(
   }
   const [active] = await tx.$queryRaw<{ id: string }[]>`
    SELECT r.id FROM repository r LEFT JOIN "QueueOutbox" o ON o.job='index-repo' AND o."targetId"=r.id
-   WHERE r.id=${id} AND r."indexError" IS NULL AND (r."indexedAt" IS NULL OR (o.id IS NOT NULL AND r."lastIndexIntent" IS DISTINCT FROM o.id))
+   WHERE r.id=${id} AND (${intent ?? null}::text IS NULL OR o.id=${intent ?? null}::text) AND r."disconnectedAt" IS NULL AND r."indexError" IS NULL AND (r."indexedAt" IS NULL OR (o.id IS NOT NULL AND r."lastIndexIntent" IS DISTINCT FROM o.id))
    FOR UPDATE OF r`;
   if (!active) return;
   const failed = await tx.repository.updateMany({
@@ -37,7 +38,7 @@ export async function recoverStaleIndexes(
     { id: string; target: string; restartCount: number }[]
   >`
  SELECT s.id,r.id AS target,s."restartCount" FROM repository r JOIN index_snapshot s ON s."repositoryId"=r.id
- WHERE s.status='BUILDING' AND r."indexError" IS NULL AND s."updatedAt"<${cutoff} ORDER BY r.id FOR UPDATE OF r SKIP LOCKED`;
+ WHERE s.status='BUILDING' AND r."disconnectedAt" IS NULL AND r."indexError" IS NULL AND s."updatedAt"<${cutoff} ORDER BY r.id FOR UPDATE OF r SKIP LOCKED`;
   const deletes = await tx.$queryRaw<typeof builds>`
  SELECT id,'cleanup:'||id AS target,"restartCount" FROM index_snapshot WHERE status='SUPERSEDED' AND error IS NULL AND "updatedAt"<${cutoff} ORDER BY id FOR UPDATE SKIP LOCKED`;
   for (const s of [...builds, ...deletes]) {

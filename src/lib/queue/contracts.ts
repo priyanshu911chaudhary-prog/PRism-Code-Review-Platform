@@ -10,7 +10,10 @@ export type Job = (typeof jobs)[number];
 export function isReviewJob(job: string) {
   return job === "generate-review" || job === "generate-private-review";
 }
-export const payloadSchema = z.strictObject({ id: z.string().min(1).max(128) });
+export const payloadSchema = z.strictObject({
+  id: z.string().min(1).max(128),
+  intent: z.string().min(1).max(128).optional(),
+});
 export type Payload = z.infer<typeof payloadSchema>;
 export interface Handler {
   run(payload: Payload): Promise<void>;

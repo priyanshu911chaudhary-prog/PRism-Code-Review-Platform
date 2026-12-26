@@ -112,7 +112,9 @@ const MainPage = () => {
             <div className="text-2xl font-bold">
               {isLoading ? <StatSkeleton /> : stats?.totalReviews || 0}
             </div>
-            <p className="text-xs text-muted-foreground">completed</p>
+            <p className="text-xs text-muted-foreground">
+              Completed all time, including disconnected repositories
+            </p>
           </CardContent>
         </Card>
       </div>

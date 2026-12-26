@@ -60,6 +60,19 @@ test("upgrades populated legacy rows and retains their original counters and his
     expect((await client.query('SELECT job FROM "QueueOutbox"')).rows).toEqual(
       [],
     );
+    for (const name of migrations.filter((name) => name > "202612020002_queue"))
+      await client.query(sql(name));
+    expect(
+      (
+        await client.query(
+          'SELECT "connectedAt" = "createdAt" AS original,"disconnectedAt",generation FROM repository',
+        )
+      ).rows,
+    ).toEqual([{ original: true, disconnectedAt: null, generation: 1 }]);
+    expect(
+      (await client.query('SELECT count FROM "RepositoryReviewUsage"')).rows,
+    ).toEqual([{ count: 4 }]);
+    expect((await client.query("SELECT id FROM review")).rows).toHaveLength(3);
   } finally {
     await client.end();
     await database.stop();

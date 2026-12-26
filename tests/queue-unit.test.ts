@@ -36,7 +36,15 @@ test("index and review handlers resolve dependencies only for their stage", asyn
     changedFileCount: null,
   };
   const tx = {
-    $queryRaw: vi.fn(),
+    $queryRaw: vi.fn(async () => [{ id: "r", current: 0, pending: 0 }]),
+    user: {
+      findUniqueOrThrow: async () => ({
+        id: "u",
+        subscriptionTier: "FREE",
+        paidThrough: null,
+        usage: null,
+      }),
+    },
     queueOutbox: { findUnique: () => ({ id: "intent" }) },
     review: {
       findUnique: () => job,
@@ -89,7 +97,9 @@ test("index and review handlers resolve dependencies only for their stage", asyn
     })),
   };
   const registered = handlers(db, api, "graph");
-  await registered["index-repo"].run({ id: "r" });
+  await registered["index-repo"].run({ id: "r", intent: "obsolete" });
+  expect(api.index).not.toHaveBeenCalled();
+  await registered["index-repo"].run({ id: "r", intent: "intent" });
   await registered["index-repo"].run({ id: "r" });
   expect(api.index).toHaveBeenCalledOnce();
   api.model.mockRejectedValue(Error("transient"));

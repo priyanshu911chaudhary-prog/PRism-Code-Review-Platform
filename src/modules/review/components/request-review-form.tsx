@@ -17,6 +17,9 @@ const errors = {
   closed: "Choose an open pull request.",
   "author-only":
     "Only the pull request author can request a private pre-review.",
+  "account-quota":
+    "Your account has reached its review limit. Check Subscription for usage.",
+  cooldown: "Too many canceled reviews. Try again in an hour.",
   quota: "This repository has reached its review quota.",
 };
 

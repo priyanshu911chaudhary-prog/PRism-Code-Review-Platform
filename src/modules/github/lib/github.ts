@@ -4,6 +4,8 @@ import { Octokit } from "octokit";
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/db";
 import { headers } from "next/headers";
+import { publicationLookup } from "./worker-github";
+import type { RemoveHook } from "@/modules/repository/lib/connections";
 import { githubCredential } from "./credential";
 
 export const getGithubToken = async () => {
@@ -90,7 +92,7 @@ export const getRepositories = async (
   try {
     if (env.NEXT_PUBLIC_DEMO_MODE === "true") {
       const dbRepos = await prisma.repository.findMany({
-        where: { userId },
+        where: { userId, disconnectedAt: null },
         take: perPage,
         skip: (page - 1) * perPage,
         orderBy: { updatedAt: "desc" },
@@ -126,7 +128,34 @@ export const getRepositories = async (
 
 export async function hookRemover() {
   const client = new Octokit({ auth: await getGithubToken() });
-  return async (owner: string, repo: string, hook_id: number) => {
-    await client.rest.repos.deleteWebhook({ owner, repo, hook_id });
+  const remove: RemoveHook = async (
+    owner: string,
+    repo: string,
+    hook_id: number,
+  ) => {
+    try {
+      await client.rest.repos.deleteWebhook({ owner, repo, hook_id });
+    } catch (error) {
+      if ((error as { status?: number }).status !== 404) throw error;
+      // A previous delete may have succeeded before the local commit failed.
+      // Confirm hook-list access before treating a missing hook as removed.
+      const hooks = await client.paginate(client.rest.repos.listWebhooks, {
+        owner,
+        repo,
+        per_page: 100,
+      });
+      if (hooks.some((h) => h.id === hook_id)) throw error;
+    }
   };
+  remove.findPost = async (githubId, prNumber, id) => {
+    const lookup = publicationLookup(client, githubId, prNumber);
+    const marker = "<!-- prism-review:" + id + " -->";
+    const inline = await lookup.findInline(marker);
+    if (inline) return { inline: true, id: inline.id, url: inline.html_url };
+    const comment = await lookup.find(marker);
+    return comment
+      ? { inline: false, id: comment.id, url: comment.html_url }
+      : null;
+  };
+  return remove;
 }

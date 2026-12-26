@@ -32,12 +32,16 @@ export const fetchRepositories = async (page: number, perPage: number) => {
       },
     });
 
-    const connectedRepo = new Set(dbRepos.map((repo) => repo.githubId));
+    const connectedRepo = new Set(
+      dbRepos.filter((r) => !r.disconnectedAt).map((repo) => repo.githubId),
+    );
+    const known = new Set(dbRepos.map((r) => r.githubId));
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return repos.map((repo: any) => {
       return {
         ...repo,
+        previouslyConnected: known.has(BigInt(repo.id)),
         isConnected: connectedRepo.has(BigInt(repo.id)),
       };
     });
@@ -76,10 +80,16 @@ export const connectRepository = async (
           )
         ).id,
     });
-    revalidatePath("/dashboard/settings");
+    revalidatePath("/dashboard", "layout");
     revalidatePath("/dashboard/repository");
     return { success: true as const };
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message === "Repository limit reached")
+      return {
+        success: false as const,
+        message:
+          "All connection slots are in use. Disconnect a repository or upgrade your plan.",
+      };
     throw new Error("Failed to connect repository");
   }
 };
@@ -94,6 +104,7 @@ export async function repositoryReviewReadiness(input: unknown) {
   const repositories = await prisma.repository.findMany({
     where: {
       userId: session.user.id,
+      disconnectedAt: null,
       githubId: {
         in: ids
           .map((id) => BigInt(id))
@@ -105,6 +116,7 @@ export async function repositoryReviewReadiness(input: unknown) {
       githubId: true,
       indexError: true,
       lastIndexIntent: true,
+      generation: true,
       reviewsPaused: true,
       skipDraftReviews: true,
     },
@@ -121,7 +133,12 @@ export async function repositoryReviewReadiness(input: unknown) {
     }),
     prisma.queueOutbox.findMany({
       where: { job: "index-repo", targetId: { in: connected } },
-      select: { id: true, targetId: true },
+      select: {
+        id: true,
+        targetId: true,
+        availableAt: true,
+        publishedAt: true,
+      },
     }),
   ]);
   const ready = new Set(
@@ -130,30 +147,36 @@ export async function repositoryReviewReadiness(input: unknown) {
   const building = new Set(
     snapshots.filter((s) => s.status === "BUILDING").map((s) => s.repositoryId),
   );
-  const intentByRepo = new Map(intents.map((row) => [row.targetId, row.id]));
+  const intentByRepo = new Map(intents.map((row) => [row.targetId, row]));
   return repositories.map((repo) => {
-    const intent = intentByRepo.get(repo.id);
+    const queued = intentByRepo.get(repo.id);
+    const intent = queued?.id;
+    const deferred =
+      queued && !queued.publishedAt && queued.availableAt > new Date();
     const pending =
       !repo.indexError &&
       (building.has(repo.id) ||
         (intent !== undefined && intent !== repo.lastIndexIntent));
     const available = ready.has(repo.id);
-    const label = repo.indexError
-      ? available
-        ? "Context ready · refresh needs attention"
-        : "Index needs attention"
-      : pending
+    const label = deferred
+      ? "Indexing scheduled"
+      : repo.indexError
         ? available
-          ? "Refreshing context"
-          : "Indexing"
-        : available
-          ? "Context ready"
-          : "Waiting for context";
+          ? "Context ready · refresh needs attention"
+          : "Index needs attention"
+        : pending
+          ? available
+            ? "Refreshing context"
+            : "Indexing"
+          : available
+            ? "Context ready"
+            : "Waiting for context";
     return {
       githubId: repo.githubId.toString(),
       label,
       pending,
       repositoryId: repo.id,
+      generation: repo.generation,
       reviewsPaused: repo.reviewsPaused,
       skipDraftReviews: repo.skipDraftReviews,
     };
@@ -163,15 +186,16 @@ export async function repositoryReviewReadiness(input: unknown) {
 export async function updateReviewControl(input: unknown) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user.id) throw Error("Unauthorized");
-  const { id, control, enabled } = z
+  const { id, control, enabled, generation } = z
     .strictObject({
       id: repositoryId,
+      generation: z.int().positive().default(1),
       control: z.enum(["reviewsPaused", "skipDraftReviews"]),
       enabled: z.boolean(),
     })
     .parse(input);
   const result = await prisma.repository.updateMany({
-    where: { id, userId: session.user.id },
+    where: { id, generation, userId: session.user.id, disconnectedAt: null },
     data: { [control]: enabled },
   });
   if (!result.count) throw Error("Repository not found");

@@ -83,7 +83,7 @@ export async function dashboardMetrics(
     await Promise.all([
       calendar(),
       prs(start, now),
-      db.repository.count({ where: { userId } }),
+      db.repository.count({ where: { userId, disconnectedAt: null } }),
       db.review.count({ where }),
       db.review.findMany({
         where: { ...where, createdAt: { gte: start, lte: now } },

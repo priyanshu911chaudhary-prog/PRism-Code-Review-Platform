@@ -20,9 +20,7 @@ export const useConnectRepository = () => {
       if (!result.success) throw Error(result.message);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["repositories"] });
-      queryClient.invalidateQueries({ queryKey: ["connected-repositories"] });
-      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+      void queryClient.invalidateQueries();
       toast.success("Repository connected successfully");
     },
     onError: (error) => {

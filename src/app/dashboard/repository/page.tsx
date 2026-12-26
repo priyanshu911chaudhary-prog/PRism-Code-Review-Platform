@@ -45,6 +45,7 @@ interface Repository {
   stargazers_count: number;
   topics: string[];
   isConnected: boolean;
+  previouslyConnected?: boolean;
 }
 
 const RepositoryPage = () => {
@@ -180,7 +181,7 @@ const RepositoryPage = () => {
     <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto">
       <PageHeader
         title="Repositories"
-        description="Manage your connected git repositories"
+        description="Disconnecting frees a slot. Past reviews and usage stay on your account."
       />
 
       <div className="flex flex-col md:flex-row gap-4">
@@ -349,7 +350,9 @@ const RepositoryPage = () => {
                       ? "Connecting..."
                       : repo.isConnected
                         ? "Connected"
-                        : "Connect"}
+                        : repo.previouslyConnected
+                          ? "Reconnect"
+                          : "Connect"}
                   </Button>
                 </div>
               </div>

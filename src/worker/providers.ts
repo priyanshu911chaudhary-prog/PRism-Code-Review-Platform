@@ -14,6 +14,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { githubCredential } from "@/modules/github/lib/credential";
 import {
   githubClient,
+  publicationLookup,
   getDiff,
   repositoryPull,
 } from "@/modules/github/lib/worker-github";
@@ -122,20 +123,7 @@ export function providers(db: PrismaClient): Providers {
         return { owner: args.owner, repo: args.repo };
       }
       return {
-        findInline: async (marker) => {
-          const { args } = await target();
-          const me = (await client.rest.users.getAuthenticated()).data.id;
-          for await (const page of client.paginate.iterator(
-            client.rest.pulls.listReviews,
-            { ...args, per_page: 100 },
-          )) {
-            const match = page.data.find(
-              (v) => v.user?.id === me && v.body?.endsWith(marker),
-            );
-            if (match) return match;
-          }
-          return null;
-        },
+        ...publicationLookup(client, r.githubId, prNumber),
         inline: async (body, sha, comments) =>
           (
             await client.rest.pulls.createReview({
@@ -148,25 +136,6 @@ export function providers(db: PrismaClient): Providers {
             })
           ).data,
         head: async () => (await target()).pull.head.sha,
-        find: async (marker) => {
-          const { args } = await target();
-          const me = (await client.rest.users.getAuthenticated()).data.id;
-          for await (const page of client.paginate.iterator(
-            client.rest.issues.listComments,
-            {
-              owner: args.owner,
-              repo: args.repo,
-              issue_number: prNumber,
-              per_page: 100,
-            },
-          )) {
-            const comment = page.data.find(
-              (c) => c.user?.id === me && c.body?.endsWith(marker),
-            );
-            if (comment) return comment;
-          }
-          return null;
-        },
         create: async (body, sha) =>
           (
             await client.rest.issues.createComment({

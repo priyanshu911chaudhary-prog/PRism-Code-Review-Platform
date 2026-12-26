@@ -205,6 +205,7 @@ export class RabbitQueue implements Queue {
             msg.properties.headers?.["x-last-death-reason"] ===
             "delivery_limit",
           targetId: payload.id,
+          ...(payload.intent ? { intent: payload.intent } : {}),
           attempt: Number(msg.properties.headers?.attempt ?? 1),
         });
         this.ch.ack(msg);

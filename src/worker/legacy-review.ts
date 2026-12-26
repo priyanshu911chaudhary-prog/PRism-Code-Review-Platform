@@ -22,7 +22,12 @@ export async function processLegacyReview(
           where: { id },
           include: { repository: true },
         });
-        if (!job) return false;
+        if (
+          !job ||
+          job.repository.disconnectedAt ||
+          job.generation !== job.repository.generation
+        )
+          return false;
         const where = { id };
         switch (job.status) {
           case "RUNNING":

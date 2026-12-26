@@ -22,6 +22,7 @@ test("a signed renewal extends the linked subscription without overriding a same
   expect((await current()).paidThrough?.toISOString()).toBe(
     renewed.data.current_period_end,
   );
+  expect((await current()).billingPeriodStart).toEqual(periodEnd);
   const revoked = structuredClone(renewed);
   revoked.type = "subscription.revoked";
   revoked.data.status = "canceled";
