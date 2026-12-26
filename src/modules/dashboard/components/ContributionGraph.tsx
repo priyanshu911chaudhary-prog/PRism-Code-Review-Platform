@@ -1,5 +1,6 @@
 "use client";
 
+import { contributionRange } from "../lib/contribution-dates";
 import dynamic from "next/dynamic";
 const ActivityCalendar = dynamic(
   () => import("react-activity-calendar").then((mod) => mod.ActivityCalendar),
@@ -11,8 +12,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { Empty, EmptyTitle, EmptyDescription } from "@/components/ui/empty";
 
 const calendarTheme = {
-  light: ["hsl(0, 0%, 92%)", "hsl(142, 71%, 45%)"],
-  dark: ["#161b22", "hsl(142, 71%, 45%)"],
+  light: ["#eef0fa", "#c6bcff", "#a08afa", "#7960ee", "#5231c1"],
+  dark: ["#282b44", "#493d84", "#7155da", "#9882ff", "#c3b6ff"],
 };
 
 const ContributionGraph = ({
@@ -25,7 +26,7 @@ const ContributionGraph = ({
   };
   isLoading: boolean;
 }) => {
-  const { theme } = useTheme();
+  const { resolvedTheme } = useTheme();
   if (isLoading) {
     return (
       <div className="flex w-full items-center justify-center p-8">
@@ -46,22 +47,19 @@ const ContributionGraph = ({
   }
 
   return (
-    <div className="w-full flex flex-col items-center gap-4 p-4">
-      <div className="text-sm text-muted-foreground">
-        <span className="font-semibold text-foreground">
-          {data.totalContributions}
-        </span>{" "}
-        contributions in the last year
-      </div>
-
+    <div className="w-full">
+      <p className="mb-4 text-sm text-muted-foreground">
+        {contributionRange(data.contributions)}
+      </p>
       <div className="w-full overflow-x-auto">
-        <div className="flex justify-center min-w-max px-4">
+        <div className="flex justify-center min-w-max">
           <ActivityCalendar
             data={data.contributions}
-            colorScheme={theme === "dark" ? "dark" : "light"}
-            blockSize={11}
+            colorScheme={resolvedTheme === "dark" ? "dark" : "light"}
+            labels={{ totalCount: "{{count}} contributions" }}
+            blockSize={13}
             blockMargin={4}
-            fontSize={14}
+            fontSize={13}
             showWeekdayLabels
             showMonthLabels
             theme={calendarTheme}

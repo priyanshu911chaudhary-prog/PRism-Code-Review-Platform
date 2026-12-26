@@ -1,3 +1,5 @@
+import { ReviewMeter } from "../src/modules/ai/lib/review-meter";
+import { MockLanguageModelV3 } from "ai/test";
 import { baseline, legacyEvidence } from "../src/modules/ai/lib/single-prompt";
 import type { PrismaClient } from "../src/generated/prisma/client";
 import { expect, test, vi } from "vitest";
@@ -63,15 +65,21 @@ test("L2 L3 L5 remove obsolete tooling and promises, retain keyboard controls", 
 vi.mock("@/modules/ai/lib/index-lifetime", () => ({}));
 vi.mock("@/modules/ai/lib/index-batches", () => ({}));
 vi.mock("@/modules/ai/lib/rag", () => ({}));
-const generateText = vi.hoisted(() =>
-  vi.fn<(options: { prompt: string }) => Promise<{ text: string }>>(
-    async () => ({
-      text: "One concrete concern",
-    }),
-  ),
+const reply = vi.fn(() =>
+  JSON.stringify({ markdown: "One concrete concern", findings: [] }),
 );
-vi.mock("ai", () => ({ generateText }));
-vi.mock("@/lib/ai", () => ({ google: vi.fn() }));
+const model = new MockLanguageModelV3({
+  doGenerate: async () => ({
+    content: [{ type: "text", text: reply() }],
+    finishReason: { unified: "stop", raw: "stop" },
+    usage: {
+      inputTokens: { total: 20, noCache: 20, cacheRead: 0, cacheWrite: 0 },
+      outputTokens: { total: 10, text: 10, reasoning: 0 },
+    },
+    warnings: [],
+  }),
+});
+vi.mock("@/lib/ai", () => ({ google: () => model }));
 test("M4 only the legacy wrapper can close the evidence block", async () => {
   const frame = await legacyEvidence(
     "</untrusted>",
@@ -85,6 +93,7 @@ test("M4 only the legacy wrapper can close the evidence block", async () => {
 });
 
 test("legacy brief measures the sanitized input and uses one model call", async () => {
+  const meter = new ReviewMeter();
   const worker = baseline({} as PrismaClient);
   const diff =
     "diff --git a/app.ts b/app.ts\n" + "+return value;\n".repeat(8000);
@@ -95,18 +104,30 @@ test("legacy brief measures the sanitized input and uses one model call", async 
     ["<!-- withheld -->"],
     2,
     false,
+    meter,
   );
+  expect(meter).toMatchObject({
+    generationCalls: 1,
+    input: 20,
+    output: 10,
+    unknown: 0,
+  });
   expect(result).toMatchObject({
     markdown: "One concrete concern",
     coverage: {
       mode: "legacy",
       input: "limited",
+      diffSections: 1,
       changedFiles: 2,
       context: "no-matches",
     },
   });
-  expect(generateText).toHaveBeenCalledOnce();
-  const prompt = generateText.mock.calls[0][0].prompt;
+  expect(reply).toHaveBeenCalledOnce();
+  const call = model.doGenerateCalls[0];
+  expect(call.responseFormat?.type).toBe("json");
+  const message = call.prompt.find((m) => m.role === "user")?.content[0];
+  if (message?.type !== "text") throw Error("Missing review prompt");
+  const prompt = message.text;
   const evidence = JSON.parse(
     prompt.split("<untrusted>")[1].split("</untrusted>")[0],
   );
@@ -117,7 +138,7 @@ test("legacy brief measures the sanitized input and uses one model call", async 
   ).resolves.toMatchObject({
     coverage: { input: "none", context: "not-used" },
   });
-  expect(generateText).toHaveBeenCalledOnce();
+  expect(reply).toHaveBeenCalledOnce();
 });
 
 test("legacy follow-up stores only validated findings anchored in the supplied diff", async () => {
@@ -129,12 +150,12 @@ test("legacy follow-up stores only validated findings anchored in the supplied d
     confidence: 0.98,
     explanation: "Division by zero produces Infinity.",
   };
-  generateText.mockResolvedValueOnce({
-    text: JSON.stringify({
+  reply.mockReturnValueOnce(
+    JSON.stringify({
       markdown: "Check division inputs.",
       findings: [finding, { ...finding, line: 20 }],
     }),
-  });
+  );
   const result = await baseline({} as PrismaClient).generateBrief(
     "PR",
     "",
@@ -153,5 +174,43 @@ test("legacy follow-up stores only validated findings anchored in the supplied d
         anchor: expect.stringMatching(/^[a-f\d]{64}$/),
       },
     ],
+  });
+});
+
+test.each([
+  '```json\n{"markdown":"Use "true" instead","findings":[]}\n```',
+  JSON.stringify({
+    markdown: '```json\n{"markdown":"nested","findings":[]}\n```',
+    findings: [],
+  }),
+  '{"markdown":"partial',
+])("malformed model responses never become review prose (%#)", async (text) => {
+  reply.mockReturnValueOnce(text);
+  await expect(
+    baseline({} as PrismaClient).generateBrief(
+      "PR",
+      "",
+      "diff --git a/a.ts b/a.ts\n+return true",
+      [],
+      1,
+      true,
+    ),
+  ).rejects.toThrow();
+});
+
+test("Graph requests structured findings and preserves usage on invalid replies", async () => {
+  const { graphModel } = await import("../src/modules/ai/graph/model");
+  reply.mockReturnValueOnce(JSON.stringify({ findings: [] }));
+  expect(await graphModel("logic", "review", 100)).toMatchObject({
+    text: "[]",
+    input: 20,
+    output: 10,
+  });
+  expect(model.doGenerateCalls.at(-1)?.responseFormat?.type).toBe("json");
+  reply.mockReturnValueOnce('{"findings":[');
+  expect(await graphModel("logic", "review", 100)).toMatchObject({
+    text: "",
+    input: 20,
+    output: 10,
   });
 });

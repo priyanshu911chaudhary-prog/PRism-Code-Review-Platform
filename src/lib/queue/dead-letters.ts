@@ -1,5 +1,9 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { chargeReview, finishInTransaction } from "@/modules/ai/lib/jobs";
+import {
+  pipelineForPeriod,
+  chargeReview,
+  finishInTransaction,
+} from "@/modules/ai/lib/jobs";
 import { failIndex } from "./index-recovery";
 import { isReviewJob, jobs, type Job } from "./contracts";
 export interface DeadLetter {
@@ -48,6 +52,26 @@ export async function replayLetter(db: PrismaClient, id: string) {
       const charge = await chargeReview(tx, current.userId, current.id);
       if (charge.status !== "charged") throw Error("Review limit reached");
       period = charge.period;
+      // Only a new reservation resets the budget. Queue retries share it.
+      const usage = await tx.review.findUniqueOrThrow({
+        where: { id: letter.targetId },
+        select: {
+          pipeline: true,
+          proPeriod: true,
+          meteringVersion: true,
+          inputTokens: true,
+          outputTokens: true,
+          cachedInputTokens: true,
+          embeddingTokens: true,
+          generationCalls: true,
+          embeddingCalls: true,
+          unknownUsageCalls: true,
+          estimatedCostUsd: true,
+        },
+      });
+      await tx.reviewUsageArchive.create({
+        data: { reviewId: letter.targetId, ...usage },
+      });
     }
     const { count } = isReviewJob(job)
       ? await tx.review.updateMany({
@@ -61,6 +85,20 @@ export async function replayLetter(db: PrismaClient, id: string) {
             error: null,
             quotaRefunded: false,
             proPeriod: period,
+            pipeline: pipelineForPeriod(period),
+            meteringVersion: 1,
+            inputTokens: 0,
+            outputTokens: 0,
+            cachedInputTokens: 0,
+            embeddingTokens: 0,
+            generationCalls: 0,
+            embeddingCalls: 0,
+            unknownUsageCalls: 0,
+            estimatedCostUsd: 0,
+            nodeMs: {},
+            failedSpecialists: [],
+            invalidFindings: 0,
+            restartCount: 0,
           },
         })
       : job === "dispatch-review"

@@ -50,20 +50,16 @@ export async function retireGithubRepository(
         skipDuplicates: true,
       });
       if (!receipt.count) return;
+      const { disconnectLocked, lockGitHubRepository } =
+        await import("@/modules/repository/lib/connections");
+      await lockGitHubRepository(tx, githubId);
       const rows = await tx.repository.findMany({
         where: { disconnectedAt: null, githubId },
-        select: { id: true },
-        orderBy: { id: "asc" },
+        select: { id: true, userId: true, generation: true },
+        orderBy: { userId: "asc" },
       });
       for (const r of rows) {
-        await tx.repository.update({
-          where: { id: r.id },
-          data: { indexedAt: null, indexError: "GitHub repository deleted" },
-        });
-        await tx.indexSnapshot.updateMany({
-          where: { repositoryId: r.id, status: { in: ["BUILDING", "READY"] } },
-          data: { status: "SUPERSEDED", restartCount: 0, error: null },
-        });
+        await disconnectLocked(tx, r.userId, r.id, r.generation, null);
       }
     },
     { timeout: 900000 },

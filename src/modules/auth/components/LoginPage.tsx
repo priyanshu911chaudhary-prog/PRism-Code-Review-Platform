@@ -6,10 +6,12 @@ import { githubLogin } from "./github-login";
 import StickyHeader from "./StickyHeader";
 import HeroSection from "./HeroSection";
 import ProblemSection from "./ProblemSection";
+import ReviewComparison from "./ReviewComparison";
 import PipelineSection from "./PipelineSection";
 import TrustSection from "./TrustSection";
 import SignInSection from "./SignInSection";
 import LoginUI from "./LoginUI";
+import s from "./showcase/showcase.module.css";
 import Footer from "./Footer";
 
 export default function LoginPage({
@@ -39,12 +41,13 @@ export default function LoginPage({
     );
 
   return (
-    <div className="flex flex-col min-h-screen">
+    <div className={s.page} id="top">
       <StickyHeader onGithubLogin={handleGithubLogin} isLoading={isLoading} />
       <div className="flex-1">
-        <HeroSection />
+        <HeroSection onGithubLogin={handleGithubLogin} isLoading={isLoading} />
         <ProblemSection />
         <PipelineSection />
+        <ReviewComparison />
         <TrustSection />
         <SignInSection>
           <LoginUI

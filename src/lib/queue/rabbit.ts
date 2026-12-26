@@ -1,3 +1,4 @@
+import { indexFailure } from "@/modules/repository/lib/index-status";
 import { randomUUID } from "node:crypto";
 import {
   connect,
@@ -181,7 +182,10 @@ export class RabbitQueue implements Queue {
           typeof status === "number" && Number.isInteger(status)
             ? "Provider HTTP " + status
             : "Job execution failed";
-        await handler.failed(payload, reason);
+        await handler.failed(
+          payload,
+          job === "index-repo" ? indexFailure(cause) : reason,
+        );
       }
     }
     this.ch.ack(msg);

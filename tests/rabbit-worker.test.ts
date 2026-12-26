@@ -72,7 +72,16 @@ test("signed delivery survives publisher crash after confirm, duplicate executio
   const db = database.db;
   const sha = "a".repeat(40);
   try {
-    const repo = await createRepository(db, (await createUser(db)).id);
+    const owner = await createUser(db);
+    await db.user.update({
+      where: { id: owner.id },
+      data: {
+        subscriptionTier: "PRO",
+        paidThrough: new Date(Date.now() + 86400000),
+        billingPeriodStart: new Date(),
+      },
+    });
+    const repo = await createRepository(db, owner.id);
     await db.repository.update({
       where: { id: repo.id },
       data: { githubId: 3 },
@@ -99,11 +108,12 @@ test("signed delivery survives publisher crash after confirm, duplicate executio
         headSha: sha,
         diff: "+++ b/a.py\n@@ -0,0 +1 @@\n+value = 1 / 0",
       })),
-      search: vi.fn(async () => ({
-        context: ["ctx"],
-        tokens: 1,
-        capped: false,
-      })),
+      search: vi.fn<Providers["search"]>(
+        async (_repo, _hunks, _budget, meter) => {
+          meter.embedding(1);
+          return { context: ["ctx"], tokens: 1, capped: false };
+        },
+      ),
       model: vi.fn(async () => ({
         text: JSON.stringify([
           {
@@ -179,6 +189,11 @@ test("signed delivery survives publisher crash after confirm, duplicate executio
             filesWithEvidence: 1,
             specialistsCompleted: 5,
           }),
+          pipeline: "graph",
+          generationCalls: 5,
+          embeddingCalls: 1,
+          embeddingTokens: 1,
+          unknownUsageCalls: 0,
           inputTokens: 60,
           outputTokens: 50,
           estimatedCostUsd: expect.any(Number),
@@ -197,7 +212,7 @@ test("signed delivery survives publisher crash after confirm, duplicate executio
     api.fetch.mockResolvedValueOnce({
       title: "title",
       description: "",
-      diff: "diff",
+      diff: "+++ b/a.py\n@@ -0,0 +1 @@\n+value = 1",
       headSha: stale,
     });
     await webhook(3, stale);
@@ -223,7 +238,16 @@ test("retry queues delay attempts exponentially and terminal failure refunds bef
   const queue = await RabbitQueue.open(url, options);
   const inspect = await observer.createChannel();
   try {
-    const repo = await createRepository(db, (await createUser(db)).id);
+    const owner = await createUser(db);
+    await db.user.update({
+      where: { id: owner.id },
+      data: {
+        subscriptionTier: "PRO",
+        paidThrough: new Date(Date.now() + 86400000),
+        billingPeriodStart: new Date(),
+      },
+    });
+    const repo = await createRepository(db, owner.id);
     await db.repository.update({
       where: { id: repo.id },
       data: { githubId: 4 },

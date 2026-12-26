@@ -1,3 +1,4 @@
+import type { ReviewMeter } from "@/modules/ai/lib/review-meter";
 import { processLegacyReview } from "./legacy-review";
 import type { baseline } from "@/modules/ai/lib/single-prompt";
 import { processReview } from "./review-graph";
@@ -34,7 +35,12 @@ export interface Providers {
     url?: string;
     changedFileCount?: number | null;
   }>;
-  search(r: Connection, hunks: Hunk[], budget: number): Promise<Search>;
+  search(
+    r: Connection,
+    hunks: Hunk[],
+    budget: number,
+    meter: ReviewMeter,
+  ): Promise<Search>;
   model: Model;
   limits?: Limits;
   comments(r: Connection, pr: number): Promise<CommentTarget>;

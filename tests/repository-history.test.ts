@@ -124,7 +124,9 @@ test("Free survives upgrades and expiry while Pro resets at renewal and refunds 
   const user = await createUser(db);
   const repo = await createRepository(db, user.id);
   const where = { id: user.id };
-  await reserveReview(db, repo.id, 1, "free");
+  expect((await reserveReview(db, repo.id, 1, "free"))?.pipeline).toBe(
+    "legacy",
+  );
   const first = await db.user.update({
     where,
     data: {
@@ -135,6 +137,7 @@ test("Free survives upgrades and expiry while Pro resets at renewal and refunds 
   });
   expect((await reviewBalances(db, first)).account.current).toBe(0);
   const old = await reserveReview(db, repo.id, 1, "pro");
+  expect(old?.pipeline).toBe("graph");
   expect((await reviewBalances(db, first)).account.current).toBe(1);
   const renewed = await db.user.update({
     where,
@@ -149,6 +152,9 @@ test("Free survives upgrades and expiry while Pro resets at renewal and refunds 
     data: { paidThrough: new Date(3) },
   });
   expect((await reviewBalances(db, expired)).account.current).toBe(1);
+  expect((await reserveReview(db, repo.id, 1, "after-expiry"))?.pipeline).toBe(
+    "legacy",
+  );
 });
 
 test.each([

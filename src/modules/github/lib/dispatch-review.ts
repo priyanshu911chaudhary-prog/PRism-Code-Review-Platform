@@ -1,6 +1,9 @@
 import "server-only";
 import type { PrismaClient, ReviewSkipReason } from "@/generated/prisma/client";
-import { reserveInTransaction } from "@/modules/ai/lib/jobs";
+import {
+  interruptedByDisconnect,
+  reserveInTransaction,
+} from "@/modules/ai/lib/jobs";
 
 export async function dispatchReview(db: PrismaClient, id: string) {
   await db.$transaction(
@@ -26,7 +29,11 @@ export async function dispatchReview(db: PrismaClient, id: string) {
             disconnectedAt: null,
             connectedAt: { lte: delivery.receivedAt },
           },
-          select: { reviewsPaused: true, skipDraftReviews: true },
+          select: {
+            reviewsPaused: true,
+            skipDraftReviews: true,
+            generation: true,
+          },
         });
         if (!controls) continue;
         const key = {
@@ -39,19 +46,23 @@ export async function dispatchReview(db: PrismaClient, id: string) {
           : controls.skipDraftReviews && delivery.draft
             ? "DRAFT"
             : null;
-        if (
-          reason &&
-          (await tx.review.findUnique({
-            where: {
-              repositoryId_prNumber_headSha_privateReview: {
-                ...key,
-                privateReview: false,
-              },
+        if (reason) {
+          const previous = await tx.review.findFirst({
+            where: { ...key, privateReview: false },
+            orderBy: { generation: "desc" },
+            select: {
+              generation: true,
+              status: true,
+              quotaRefunded: true,
+              error: true,
             },
-            select: { id: true },
-          }))
-        )
-          continue;
+          });
+          if (
+            previous &&
+            !interruptedByDisconnect(previous, controls.generation)
+          )
+            continue;
+        }
         if (
           !reason &&
           (await reserveInTransaction(

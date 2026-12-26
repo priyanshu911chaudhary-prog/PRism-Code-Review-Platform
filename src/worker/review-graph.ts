@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import type { Providers } from "./handlers";
+import { meteredStage } from "@/modules/ai/lib/review-meter";
 import { finishInTransaction } from "@/modules/ai/lib/jobs";
 import { completePrivateReview, publishReview } from "@/modules/ai/lib/publish";
 import { snapshotFindings } from "@/modules/review/lib/findings";
@@ -94,17 +95,21 @@ export async function processReview(
             Object.assign(cp, await classify(job.diff ?? "", limits));
             break;
           case "retrieve": {
-            const result = await api.search(
-              job.repository,
-              cp.hunks,
-              Math.floor(limits.tokens / 5),
+            const stage = await meteredStage(tx, id, (meter) =>
+              api.search(
+                job.repository,
+                cp.hunks,
+                Math.floor(limits.tokens / 5),
+                meter,
+              ),
             );
+            if (!stage.ok) return stage;
+            const result = stage.value;
             cp.capped ||= result.capped;
             cp.retrievalLimited = result.capped;
             data.context = result.context ?? [];
             data.diffOnly = result.context === null;
-            data.embeddingTokens = { increment: result.tokens };
-            data.estimatedCostUsd = { increment: (result.tokens * 0.2) / 1e6 };
+            Object.assign(data, stage.usage);
             data.status = "GENERATING";
             break;
           }
@@ -116,10 +121,18 @@ export async function processReview(
               job.embeddingTokens;
             if (remaining < 1024)
               throw Error("Review token budget exhausted on previous attempts");
-            let result;
-            try {
-              result = await analyze(
-                api.model,
+            const stage = await meteredStage(tx, id, (meter) =>
+              analyze(
+                async (...args) => {
+                  try {
+                    const response = await api.model(...args);
+                    meter.generation(response);
+                    return response;
+                  } catch (error) {
+                    meter.generation();
+                    throw error;
+                  }
+                },
                 {
                   title: job.prTitle,
                   description: job.description ?? "",
@@ -130,17 +143,14 @@ export async function processReview(
                   ...limits,
                   tokens: Math.min(remaining, Math.floor(limits.tokens * 0.8)),
                 },
-              );
-            } catch (e) {
-              if (!(e instanceof AnalysisFailure)) throw e;
+              ),
+            );
+            if (!stage.ok) {
+              const e = stage.error;
+              if (!(e instanceof AnalysisFailure)) return stage;
               await tx.review.update({
                 where: { id },
                 data: {
-                  inputTokens: { increment: e.input },
-                  outputTokens: { increment: e.output },
-                  estimatedCostUsd: {
-                    increment: (e.input * 0.75 + e.output * 3.75) / 1e6,
-                  },
                   invalidFindings: { increment: e.invalid },
                   failedSpecialists: [...roles],
                   nodeMs: {
@@ -150,6 +160,17 @@ export async function processReview(
                 },
               });
               return "analysis-failed" as const;
+            }
+            const result = stage.value;
+            if (!result.completed) {
+              await tx.review.update({ where: { id }, data: stage.usage });
+              await finishInTransaction(
+                tx,
+                id,
+                "FAILED",
+                "No eligible added lines fit the review budget. Review credit returned.",
+              );
+              return;
             }
             cp.findings = result.findings;
             cp.capped ||= result.capped;
@@ -163,11 +184,7 @@ export async function processReview(
             cp.hunks = result.submittedHunks;
             data.failedSpecialists = result.failed;
             data.invalidFindings = { increment: result.invalid };
-            data.inputTokens = { increment: result.input };
-            data.outputTokens = { increment: result.output };
-            data.estimatedCostUsd = {
-              increment: (result.input * 0.75 + result.output * 3.75) / 1e6,
-            };
+            Object.assign(data, stage.usage);
             break;
           }
           case "critique": {
@@ -207,6 +224,7 @@ export async function processReview(
     );
     if (next === "analysis-failed")
       throw Error("All review specialists failed");
+    if (next && "ok" in next) throw next.error;
     if (next?.privateReview) {
       await completePrivateReview(db, id);
       return;

@@ -1,53 +1,44 @@
-import { Button } from "@/components/ui/button";
+import { ArrowDown } from "lucide-react";
+import { GithubDark } from "@/components/ui/svgs/githubDark";
 import { PRPanel } from "./showcase/PRPanel";
+import { Spectrum } from "./showcase/Spectrum";
+import s from "./showcase/showcase.module.css";
 
-export default function HeroSection() {
-  const handleScrollToSignIn = () => {
-    const element = document.getElementById("sign-in");
-    if (element) {
-      element.scrollIntoView({ behavior: "smooth" });
-    }
-  };
-
-  const handleScrollToPipeline = () => {
-    const element = document.getElementById("pipeline");
-    if (element) {
-      element.scrollIntoView({ behavior: "smooth" });
-    }
-  };
-
+export default function HeroSection({
+  onGithubLogin,
+  isLoading,
+}: {
+  onGithubLogin: () => Promise<void>;
+  isLoading: boolean;
+}) {
   return (
-    <section className="py-16 md:py-24 max-w-5xl mx-auto px-6 w-full flex flex-col items-center text-center gap-12">
-      <div className="space-y-6 max-w-3xl">
-        <h1 className="font-heading text-5xl md:text-6xl font-bold tracking-tight text-foreground leading-tight">
-          AI feedback on GitHub pull requests.
+    <section className={s.hero} aria-labelledby="headline">
+      <Spectrum />
+      <div className={s.intro}>
+        <h1 id="headline">
+          Code review that sees
+          <br />
+          <span>beyond the diff.</span>
         </h1>
-        <p className="text-xl text-muted-foreground leading-relaxed">
-          PRism reviews the diff and posts feedback on GitHub. You decide what
-          to change.
+        <p>
+          PRism reviews your pull requests with AI, brings in context from your
+          repository, and suggests fixes right on GitHub.
         </p>
-        <div className="flex flex-col sm:flex-row gap-4 items-center justify-center pt-4">
-          <Button
-            size="lg"
-            className="w-full sm:w-auto text-base bg-foreground text-background hover:bg-foreground/90"
-            onClick={handleScrollToSignIn}
+        <div className={s.actions}>
+          <button
+            className={s.primary}
+            onClick={onGithubLogin}
+            disabled={isLoading}
           >
-            Get started with GitHub
-          </Button>
-          <Button
-            variant="link"
-            size="lg"
-            className="w-full sm:w-auto text-base text-muted-foreground hover:text-foreground"
-            onClick={handleScrollToPipeline}
-          >
-            See how it works &rarr;
-          </Button>
+            <GithubDark className="size-5" aria-hidden />
+            {isLoading ? "Signing in…" : "Start free with GitHub"}
+          </button>
+          <a href="#review">
+            Explore a review <ArrowDown size={17} />
+          </a>
         </div>
       </div>
-
-      <div className="w-full mt-8">
-        <PRPanel />
-      </div>
+      <PRPanel />
     </section>
   );
 }

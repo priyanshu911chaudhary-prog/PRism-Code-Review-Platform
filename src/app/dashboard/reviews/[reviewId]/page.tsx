@@ -1,3 +1,4 @@
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import ReactMarkdown from "react-markdown";
@@ -20,13 +21,21 @@ export default async function ReviewDetailPage({
   const followUp = detail.findingFollowUp;
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
-      <Link className="self-start text-sm underline" href="/dashboard/reviews">
-        All reviews
+      <Link
+        className="inline-flex items-center gap-2 text-primary font-medium self-start text-sm hover:underline"
+        href="/dashboard/reviews"
+      >
+        <ArrowLeft className="size-4" /> All reviews
       </Link>
       <PageHeader
         title={detail.prTitle}
         description={
           detail.repository +
+          (detail.pipeline
+            ? detail.pipeline === "graph"
+              ? " · Graph"
+              : " · Legacy"
+            : "") +
           (detail.disconnected ? " · Disconnected" : "") +
           " · " +
           detail.headSha +
@@ -39,7 +48,7 @@ export default async function ReviewDetailPage({
       {detail.githubPostUrl ? (
         <a
           href={detail.githubPostUrl}
-          className="self-start underline"
+          className="self-start rounded-lg border bg-card py-2 px-3 text-sm font-medium hover:text-primary"
           target="_blank"
           rel="noopener noreferrer"
         >
@@ -49,7 +58,7 @@ export default async function ReviewDetailPage({
         detail.prUrl && (
           <a
             href={detail.prUrl}
-            className="self-start underline"
+            className="self-start rounded-lg border bg-card py-2 px-3 text-sm font-medium hover:text-primary"
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -82,7 +91,7 @@ export default async function ReviewDetailPage({
         </p>
       )}
       {detail.markdown !== null && (
-        <div className="prose dark:prose-invert max-w-none break-words">
+        <div className="bg-card rounded-2xl border p-5 sm:p-8 prose prose-headings:tracking-tight prose-a:text-primary dark:prose-invert max-w-none break-words">
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             disallowedElements={["img"]}
@@ -93,7 +102,7 @@ export default async function ReviewDetailPage({
       )}
       {followUp && (
         <section
-          className="space-y-3 rounded-lg border p-4"
+          className="space-y-4 rounded-2xl border bg-card p-5 sm:p-8"
           aria-labelledby="finding-follow-up"
         >
           <h2 className="font-semibold" id="finding-follow-up">

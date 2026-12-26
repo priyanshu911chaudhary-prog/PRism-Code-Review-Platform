@@ -132,7 +132,7 @@ export function RepositoryList() {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between">
+      <CardHeader className="flex flex-wrap items-center gap-4 justify-between">
         <div className="space-y-1.5">
           <CardTitle>Connected Repositories</CardTitle>
           <CardDescription>
@@ -190,7 +190,7 @@ export function RepositoryList() {
           {repositories?.map((repo) => (
             <div
               key={repo.id}
-              className="flex items-center justify-between p-4 border rounded-lg bg-card/50 hover:bg-muted/50 transition-colors"
+              className="flex items-center justify-between gap-3 p-3 sm:p-4 border rounded-xl bg-muted/25 hover:bg-muted/50 transition-colors"
             >
               <div className="flex flex-col gap-1.5 min-w-0">
                 <div className="font-medium leading-none flex items-center gap-2">

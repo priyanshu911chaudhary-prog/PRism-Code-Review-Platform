@@ -1,12 +1,14 @@
 import { retryRateLimit } from "./index-retry";
 import { pineconeIndex } from "@/lib/pinecone";
+import { queryEmbedding } from "./query-embedding";
+import { embeddingModel, type ReviewMeter } from "./review-meter";
 import { embed } from "ai";
 import { google } from "@/lib/ai";
 
 export async function generateEmbedding(text: string) {
   const { embedding } = await retryRateLimit(() =>
     embed({
-      model: google.embeddingModel("gemini-embedding-2"),
+      model: google.embeddingModel(embeddingModel),
       value: text,
       maxRetries: 0,
     }),
@@ -23,8 +25,11 @@ export async function retrieveContext(
   ns: string,
   commitSha: string,
   topK: number = 5,
+  meter?: ReviewMeter,
 ) {
-  const embedding = await generateEmbedding(query);
+  const embedding = meter
+    ? (await queryEmbedding(query, meter)).embedding
+    : await generateEmbedding(query);
   const results = await pineconeIndex.namespace(ns).query({
     vector: embedding,
     filter: { repoId, commitSha },

@@ -38,6 +38,15 @@ test.each(["legacy", "graph"] as const)(
   async (mode) => {
     const { db } = database;
     const own = await createUser(db);
+    if (mode === "graph")
+      await db.user.update({
+        where: { id: own.id },
+        data: {
+          subscriptionTier: "PRO",
+          paidThrough: new Date(Date.now() + 86400000),
+          billingPeriodStart: new Date(),
+        },
+      });
     const other = await createUser(db);
     userId = own.id;
     const repo = await createRepository(db, own.id);
@@ -97,20 +106,36 @@ test.each(["legacy", "graph"] as const)(
         throw Error("Private job called GitHub publication");
       }),
     };
-    const worker = handlers(db, api, mode, {
+    // Changing plans after admission must not reroute a private review.
+    await db.user.update({
+      where: { id: own.id },
+      data: { subscriptionTier: mode === "graph" ? "FREE" : "PRO" },
+    });
+    const worker = handlers(db, api, mode === "graph" ? "legacy" : "graph", {
       retrieve: async () => null,
       generate: async () => "Private feedback",
-      generateBrief: async () => ({
-        markdown: "Private feedback",
-        findings: [],
-        coverage: {
-          version: 1,
-          mode: "legacy",
-          changedFiles: 1,
-          input: "supplied",
-          context: "no-index",
-        },
-      }),
+      generateBrief: async (
+        _title,
+        _body,
+        _diff,
+        _context,
+        _changed,
+        _diffOnly,
+        meter,
+      ) => {
+        meter?.generation({ input: 120, output: 30, cached: 10 });
+        return {
+          markdown: "Private feedback",
+          findings: [],
+          coverage: {
+            version: 1,
+            mode: "legacy",
+            changedFiles: 1,
+            input: "supplied",
+            context: "no-index",
+          },
+        };
+      },
     });
     await worker["generate-review"].run({ id });
     expect(api.fetch).not.toHaveBeenCalled();
@@ -120,6 +145,11 @@ test.each(["legacy", "graph"] as const)(
     expect(api.comments).not.toHaveBeenCalled();
     expect(await db.review.findUnique({ where: { id } })).toMatchObject({
       privateReview: true,
+      pipeline: mode,
+      meteringVersion: 1,
+      generationCalls: mode === "graph" ? 5 : 1,
+      inputTokens: mode === "graph" ? 5 : 120,
+      cachedInputTokens: mode === "graph" ? 0 : 10,
       status: "DONE",
       findings: [],
       publishedAt: null,

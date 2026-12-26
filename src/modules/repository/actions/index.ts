@@ -4,6 +4,8 @@ import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { getGithubToken, getRepositories } from "@/modules/github/lib/github";
 import { revalidatePath } from "next/cache";
+import { retryFailedIndex, activeProgress } from "../lib/index-progress";
+import { indexNotice } from "../lib/index-status";
 import { connect } from "../lib/connections";
 import { Octokit } from "octokit";
 import { env } from "@/env";
@@ -115,6 +117,7 @@ export async function repositoryReviewReadiness(input: unknown) {
       id: true,
       githubId: true,
       indexError: true,
+      updatedAt: true,
       lastIndexIntent: true,
       generation: true,
       reviewsPaused: true,
@@ -129,7 +132,7 @@ export async function repositoryReviewReadiness(input: unknown) {
         repositoryId: { in: connected },
         status: { in: ["READY", "BUILDING"] },
       },
-      select: { repositoryId: true, status: true },
+      select: { id: true, repositoryId: true, status: true, totalFiles: true },
     }),
     prisma.queueOutbox.findMany({
       where: { job: "index-repo", targetId: { in: connected } },
@@ -144,15 +147,19 @@ export async function repositoryReviewReadiness(input: unknown) {
   const ready = new Set(
     snapshots.filter((s) => s.status === "READY").map((s) => s.repositoryId),
   );
-  const building = new Set(
-    snapshots.filter((s) => s.status === "BUILDING").map((s) => s.repositoryId),
+  const building = await activeProgress(
+    prisma,
+    snapshots.filter((s) => s.status === "BUILDING"),
   );
   const intentByRepo = new Map(intents.map((row) => [row.targetId, row]));
   return repositories.map((repo) => {
     const queued = intentByRepo.get(repo.id);
     const intent = queued?.id;
     const deferred =
-      queued && !queued.publishedAt && queued.availableAt > new Date();
+      !repo.indexError &&
+      queued &&
+      !queued.publishedAt &&
+      queued.availableAt > new Date();
     const pending =
       !repo.indexError &&
       (building.has(repo.id) ||
@@ -174,6 +181,13 @@ export async function repositoryReviewReadiness(input: unknown) {
     return {
       githubId: repo.githubId.toString(),
       label,
+      indexNotice: indexNotice(repo.indexError),
+      retryVersion:
+        repo.indexError && repo.indexError !== "GitHub repository deleted"
+          ? repo.updatedAt.toISOString()
+          : null,
+      progress: pending ? (building.get(repo.id) ?? null) : null,
+      scheduledAt: deferred ? queued.availableAt.toISOString() : null,
       pending,
       repositoryId: repo.id,
       generation: repo.generation,
@@ -181,6 +195,26 @@ export async function repositoryReviewReadiness(input: unknown) {
       skipDraftReviews: repo.skipDraftReviews,
     };
   });
+}
+
+export async function retryIndexing(input: unknown) {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user.id) throw Error("Unauthorized");
+  const { id, generation, version } = z
+    .strictObject({
+      id: repositoryId,
+      generation: z.int().positive(),
+      version: z.iso.datetime(),
+    })
+    .parse(input);
+  const queued = await retryFailedIndex(
+    prisma,
+    session.user.id,
+    id,
+    generation,
+    new Date(version),
+  );
+  return { queued };
 }
 
 export async function updateReviewControl(input: unknown) {

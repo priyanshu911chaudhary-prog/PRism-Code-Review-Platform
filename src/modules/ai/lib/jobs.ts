@@ -2,6 +2,10 @@ import "server-only";
 import { type PrismaClient, Prisma } from "@/generated/prisma/client";
 import { reviewBalances } from "@/modules/payment/lib/usage";
 
+// Billing selects the engine once, while the account lock is held.
+export const pipelineForPeriod = (period: Date | null) =>
+  period === null ? "legacy" : "graph";
+
 export function reserveReview(
   db: PrismaClient,
   repositoryId: string,
@@ -21,6 +25,23 @@ export async function reserveInTransaction(
 ) {
   return (await reserveReviewOutcome(tx, repositoryId, prNumber, headSha))
     .review;
+}
+
+export function interruptedByDisconnect(
+  review: {
+    generation: number;
+    status: string;
+    quotaRefunded: boolean;
+    error: string | null;
+  },
+  generation: number,
+) {
+  return (
+    review.generation < generation &&
+    review.status === "SUPERSEDED" &&
+    review.quotaRefunded &&
+    review.error === "Repository disconnected"
+  );
 }
 
 export async function reserveReviewOutcome(
@@ -45,10 +66,14 @@ export async function reserveReviewOutcome(
   });
   await tx.$queryRaw`SELECT "repositoryId" FROM "RepositoryReviewUsage" WHERE "repositoryId"=${repositoryId} FOR UPDATE`;
   const key = { repositoryId, prNumber, headSha, privateReview };
-  const existing = await tx.review.findUnique({
-    where: { repositoryId_prNumber_headSha_privateReview: key },
+  const existing = await tx.review.findFirst({
+    where: key,
+    orderBy: { generation: "desc" },
   });
-  if (existing) return { status: "existing", review: existing } as const;
+  // A disconnected reservation was canceled before publishing. Never reuse
+  // its worker ID, or charge again for a completed review on an older connection.
+  if (existing && !interruptedByDisconnect(existing, repository.generation))
+    return { status: "existing", review: existing } as const;
   const charge = await chargeReview(tx, repository.userId, repositoryId);
   if (charge.status !== "charged") return charge;
   const { period } = charge;
@@ -56,6 +81,8 @@ export async function reserveReviewOutcome(
     data: {
       ...key,
       proPeriod: period,
+      pipeline: pipelineForPeriod(period),
+      meteringVersion: 1,
       generation: repository.generation,
       prTitle: "PR #" + prNumber,
       prUrl: repository.url + "/pull/" + prNumber,
@@ -113,6 +140,7 @@ export async function finishInTransaction(
   id: string,
   status: "SUPERSEDED" | "FAILED",
   error: string | null,
+  { preserveDraft = false } = {},
 ) {
   const [job] = await tx.$queryRaw<
     { repositoryId: string; quotaRefunded: boolean }[]
@@ -128,14 +156,18 @@ export async function finishInTransaction(
       description: null,
       context: [],
       graphState: Prisma.DbNull,
-      coverage: Prisma.DbNull,
-      findings: Prisma.DbNull,
-      review: "",
+      // A deleted repository cannot confirm a pending post. Retain its
+      // generated feedback without treating an unverified draft as published.
+      ...(!preserveDraft && {
+        coverage: Prisma.DbNull,
+        findings: Prisma.DbNull,
+        review: "",
+      }),
     },
   });
   if (!job.quotaRefunded)
-    await tx.repositoryReviewUsage.update({
-      where: { repositoryId: job.repositoryId },
+    await tx.repositoryReviewUsage.updateMany({
+      where: { repositoryId: job.repositoryId, count: { gt: 0 } },
       data: { count: { decrement: 1 } },
     });
 }

@@ -146,6 +146,7 @@ export async function getReviewDetail(id: unknown) {
   return {
     id: row.id,
     prTitle: row.prTitle,
+    pipeline: row.pipeline,
     status: row.status,
     headSha: row.headSha.slice(0, 8),
     privateReview: row.privateReview,

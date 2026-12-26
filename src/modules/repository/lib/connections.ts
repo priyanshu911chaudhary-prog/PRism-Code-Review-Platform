@@ -19,7 +19,7 @@ interface RemoteConnection {
   repository(owner: string, name: string): Promise<GitHubRepository>;
   hook(owner: string, name: string): Promise<number>;
 }
-function lockGitHubRepository(tx: Prisma.TransactionClient, id: bigint) {
+export function lockGitHubRepository(tx: Prisma.TransactionClient, id: bigint) {
   return tx.$executeRaw`SELECT pg_advisory_xact_lock(${id}::bigint)`;
 }
 
@@ -133,99 +133,112 @@ export async function disconnect(
   await db.$transaction(
     async (tx) => {
       await lockGitHubRepository(tx, candidate.githubId);
-      await tx.$queryRaw`SELECT id FROM repository WHERE id=${id} FOR UPDATE`;
-      const repo = await tx.repository.findFirst({
-        where: {
-          id,
-          userId,
-          generation: candidate.generation,
-          disconnectedAt: null,
-        },
-      });
-      if (!repo) return;
-      if (!repo.githubHookId)
-        throw new Error("Repository hook migration required");
-      const shared = await tx.repository.count({
-        where: {
-          githubId: repo.githubId,
-          disconnectedAt: null,
-          id: { not: id },
-          OR: [{ githubHookId: repo.githubHookId }, { githubHookId: null }],
-        },
-      });
-      // Serialize cancellation with checkpoint writes before removing the remote hook.
-      await tx.$queryRaw`SELECT id FROM review WHERE "repositoryId"=${id} AND status NOT IN ('DONE','POSTED','FAILED','SUPERSEDED') ORDER BY id FOR UPDATE`;
-      const pending = await tx.review.findMany({
-        where: {
-          repositoryId: id,
-          status: { notIn: ["DONE", "POSTED", "FAILED", "SUPERSEDED"] },
-        },
-        select: { id: true, prNumber: true, status: true, privateReview: true },
-        orderBy: { id: "asc" },
-      });
-      for (const job of pending) {
-        // A prior attempt can post successfully and then lose its DB transaction.
-        if (job.status === "POSTING" && !job.privateReview && remove.findPost) {
-          const post = await remove.findPost(
-            repo.githubId,
-            job.prNumber,
-            job.id,
-          );
-          if (post) {
-            await tx.review.update({
-              where: { id: job.id },
-              data: {
-                status: "DONE",
-                githubPostUrl: post.url,
-                githubCommentId: post.inline ? null : BigInt(post.id),
-                githubReviewId: post.inline ? BigInt(post.id) : null,
-                publishedAt: new Date(),
-                graphState: Prisma.DbNull,
-                diff: null,
-                description: null,
-                context: [],
-              },
-            });
-            continue;
-          }
-        }
-        await finishInTransaction(
-          tx,
-          job.id,
-          "SUPERSEDED",
-          "Repository disconnected",
-        );
-      }
-      if (!shared)
-        await remove(repo.owner, repo.name, Number(repo.githubHookId));
-      await tx.$queryRaw`SELECT id FROM "user" WHERE id=${userId} FOR UPDATE`;
-      // The physical-delete trigger only runs on permanent account removal.
-      await tx.indexSnapshot.updateMany({
-        where: { repositoryId: id, status: { in: ["READY", "BUILDING"] } },
-        data: { status: "SUPERSEDED", restartCount: 0, error: null },
-      });
-      await tx.queueOutbox.deleteMany({
-        where: { job: "index-repo", targetId: id },
-      });
-      await tx.repository.update({
-        where: { id },
-        data: {
-          disconnectedAt: new Date(),
-          githubHookId: null,
-          indexedAt: null,
-          indexError: null,
-          lastIndexIntent: null,
-        },
-      });
-      const count = await tx.repository.count({
-        where: { userId, disconnectedAt: null },
-      });
-      await tx.userUsage.upsert({
-        where: { userId },
-        create: { userId, repositoriesCount: count },
-        update: { repositoriesCount: count },
-      });
+      await disconnectLocked(tx, userId, id, candidate.generation, remove);
     },
     { timeout: 60000, maxWait: 30000 },
   );
+}
+
+// Caller holds the GitHub repository advisory lock for the whole transaction.
+export async function disconnectLocked(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  id: string,
+  generation: number,
+  remove: RemoveHook | null,
+) {
+  await tx.$queryRaw`SELECT id FROM repository WHERE id=${id} FOR UPDATE`;
+  const repo = await tx.repository.findFirst({
+    where: {
+      id,
+      userId,
+      generation,
+      disconnectedAt: null,
+    },
+  });
+  if (!repo) return;
+  // Only a verified deletion event (including a previous deployment’s marker)
+  // permits disconnect without contacting the remote repository.
+  if (repo.indexError === "GitHub repository deleted") remove = null;
+  if (remove && !repo.githubHookId)
+    throw new Error("Repository hook migration required");
+  const shared =
+    remove &&
+    (await tx.repository.count({
+      where: {
+        githubId: repo.githubId,
+        disconnectedAt: null,
+        id: { not: id },
+        OR: [{ githubHookId: repo.githubHookId }, { githubHookId: null }],
+      },
+    }));
+  // Serialize cancellation with checkpoint writes before removing the remote hook.
+  await tx.$queryRaw`SELECT id FROM review WHERE "repositoryId"=${id} AND status NOT IN ('DONE','POSTED','FAILED','SUPERSEDED') ORDER BY id FOR UPDATE`;
+  const pending = await tx.review.findMany({
+    where: {
+      repositoryId: id,
+      status: { notIn: ["DONE", "POSTED", "FAILED", "SUPERSEDED"] },
+    },
+    select: { id: true, prNumber: true, status: true, privateReview: true },
+    orderBy: { id: "asc" },
+  });
+  for (const job of pending) {
+    // A prior attempt can post successfully and then lose its DB transaction.
+    if (job.status === "POSTING" && !job.privateReview && remove?.findPost) {
+      const post = await remove.findPost(repo.githubId, job.prNumber, job.id);
+      if (post) {
+        await tx.review.update({
+          where: { id: job.id },
+          data: {
+            status: "DONE",
+            githubPostUrl: post.url,
+            githubCommentId: post.inline ? null : BigInt(post.id),
+            githubReviewId: post.inline ? BigInt(post.id) : null,
+            publishedAt: new Date(),
+            graphState: Prisma.DbNull,
+            diff: null,
+            description: null,
+            context: [],
+          },
+        });
+        continue;
+      }
+    }
+    await finishInTransaction(
+      tx,
+      job.id,
+      "SUPERSEDED",
+      "Repository disconnected",
+      { preserveDraft: !remove },
+    );
+  }
+  if (remove && !shared)
+    await remove(repo.owner, repo.name, Number(repo.githubHookId));
+  await tx.$queryRaw`SELECT id FROM "user" WHERE id=${userId} FOR UPDATE`;
+  // The physical-delete trigger only runs on permanent account removal.
+  await tx.indexSnapshot.updateMany({
+    where: { repositoryId: id, status: { in: ["READY", "BUILDING"] } },
+    data: { status: "SUPERSEDED", restartCount: 0, error: null },
+  });
+  await tx.queueOutbox.deleteMany({
+    where: { job: "index-repo", targetId: id },
+  });
+  await tx.repository.update({
+    where: { id },
+    data: {
+      disconnectedAt: new Date(),
+      githubHookId: null,
+      indexedAt: null,
+      indexError: null,
+      lastIndexIntent: null,
+    },
+  });
+  const count = await tx.repository.count({
+    where: { userId, disconnectedAt: null },
+  });
+  await tx.userUsage.upsert({
+    where: { userId },
+    create: { userId, repositoriesCount: count },
+    update: { repositoriesCount: count },
+  });
 }

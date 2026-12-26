@@ -115,11 +115,17 @@ model Review{
   coverage Json?
   pipeline String?
   graphState Json?
+  previousUsage ReviewUsageArchive[]
   nodeMs Json @default("{}")
   inputTokens Int @default(0)
   outputTokens Int @default(0)
   embeddingTokens Int @default(0)
   estimatedCostUsd Float @default(0)
+  meteringVersion Int?
+  cachedInputTokens Int @default(0)
+  generationCalls Int @default(0)
+  embeddingCalls Int @default(0)
+  unknownUsageCalls Int @default(0)
   invalidFindings Int @default(0)
   failedSpecialists String[] @default([])
   error String?
@@ -128,11 +134,32 @@ model Review{
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([repositoryId, prNumber, headSha, privateReview])
+  @@unique([repositoryId, prNumber, headSha, privateReview, generation], map: "review_revision_generation_key")
   @@index([repositoryId, prNumber, privateReview, createdAt(sort: Desc), id(sort: Desc)], map: "review_revision_history_idx")
   @@index([repositoryId])
   @@index([repositoryId, proPeriod, quotaRefunded])
   @@map("review")
+}
+
+// Each refunded reservation is archived when a manual replay starts.
+model ReviewUsageArchive {
+  id Int @id @default(autoincrement())
+  reviewId String
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  archivedAt DateTime @default(now())
+  pipeline String?
+  proPeriod DateTime?
+  meteringVersion Int?
+  inputTokens Int
+  outputTokens Int
+  cachedInputTokens Int
+  embeddingTokens Int
+  generationCalls Int
+  embeddingCalls Int
+  unknownUsageCalls Int
+  estimatedCostUsd Float
+
+  @@index([reviewId])
 }
 
 enum ReviewSkipReason {
@@ -266,14 +293,23 @@ enum IndexStatus {
  READY
  SUPERSEDED
 }
+// Retain the original bootstrap table without exposing it to application queries.
+model LegacyTestArchive {
+  id String @id
+  name String
+
+  @@ignore
+}
+
 model IndexSnapshot {
+ totalFiles Int?
  id String @id @default(uuid())
  repositoryId String
  sha String
  status IndexStatus @default(BUILDING)
  restartCount Int @default(0)
  error String?
- updatedAt DateTime @updatedAt
+ updatedAt DateTime @default(now()) @updatedAt
  snippets IndexSnippet[]
  files IndexFile[]
  @@index([repositoryId,status])

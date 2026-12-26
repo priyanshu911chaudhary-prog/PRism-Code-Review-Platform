@@ -1,12 +1,9 @@
 import type { ReactNode } from "react";
-
+import s from "./showcase/showcase.module.css";
 export default function SignInSection({ children }: { children: ReactNode }) {
   return (
-    <section
-      id="sign-in"
-      className="py-24 border-t bg-muted/30 w-full flex items-center justify-center"
-    >
-      <div className="w-full max-w-md">{children}</div>
+    <section id="sign-in" className={s.cta}>
+      {children}
     </section>
   );
 }

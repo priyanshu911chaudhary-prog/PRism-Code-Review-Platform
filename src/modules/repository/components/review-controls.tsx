@@ -23,10 +23,10 @@ export function ReviewControls(props: {
   });
   return (
     <fieldset
-      className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm"
+      className="mt-4 border-t pt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm"
       disabled={mutation.isPending}
     >
-      <legend className="mb-1 text-xs text-muted-foreground">
+      <legend className="pt-4 text-xs text-muted-foreground">
         Automatic reviews
       </legend>
       {(
@@ -35,7 +35,10 @@ export function ReviewControls(props: {
           ["skipDraftReviews", "Skip drafts until ready"],
         ] as const
       ).map(([control, label]) => (
-        <label key={control} className="inline-flex items-center gap-2">
+        <label
+          key={control}
+          className="inline-flex items-center gap-2 cursor-pointer"
+        >
           <input
             type="checkbox"
             className="accent-primary"

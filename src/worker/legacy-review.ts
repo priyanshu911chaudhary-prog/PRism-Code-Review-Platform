@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import type { Providers } from "./handlers";
 import type { baseline } from "@/modules/ai/lib/single-prompt";
+import { meteredStage } from "@/modules/ai/lib/review-meter";
 import { finishInTransaction } from "@/modules/ai/lib/jobs";
 import {
   completePrivateReview,
@@ -54,14 +55,29 @@ export async function processLegacyReview(
             return true;
           }
           case "RETRIEVING": {
-            const context = await legacy.retrieve(
-              job.repository,
-              job.prTitle,
-              job.description ?? "",
+            if (!job.diff?.trim()) {
+              await finishInTransaction(
+                tx,
+                id,
+                "FAILED",
+                "No usable diff was available. Review credit returned.",
+              );
+              return false;
+            }
+            const stage = await meteredStage(tx, id, (meter) =>
+              legacy.retrieve(
+                job.repository,
+                job.prTitle,
+                job.description ?? "",
+                meter,
+              ),
             );
+            if (!stage.ok) return stage;
+            const context = stage.value;
             await tx.review.update({
               where,
               data: {
+                ...stage.usage,
                 context: context ?? [],
                 diffOnly: context === null,
                 status: "GENERATING",
@@ -70,18 +86,34 @@ export async function processLegacyReview(
             return true;
           }
           case "GENERATING": {
-            const { markdown, coverage, findings } = await legacy.generateBrief(
-              job.prTitle,
-              job.description ?? "",
-              job.diff ?? "",
-              job.context,
-              job.changedFileCount,
-              job.diffOnly,
+            const stage = await meteredStage(tx, id, (meter) =>
+              legacy.generateBrief(
+                job.prTitle,
+                job.description ?? "",
+                job.diff ?? "",
+                job.context,
+                job.changedFileCount,
+                job.diffOnly,
+                meter,
+              ),
             );
+            if (!stage.ok) return stage;
+            const { markdown, coverage, findings } = stage.value;
+            if (coverage.mode === "legacy" && coverage.input === "none") {
+              await tx.review.update({ where, data: stage.usage });
+              await finishInTransaction(
+                tx,
+                id,
+                "FAILED",
+                "No usable diff was available. Review credit returned.",
+              );
+              return false;
+            }
             const review = await reviewText(markdown);
             await tx.review.update({
               where,
               data: {
+                ...stage.usage,
                 review:
                   "## Reviewer brief\n\nScope: " +
                   coverageSummary(coverage) +
@@ -107,6 +139,7 @@ export async function processLegacyReview(
     const next = await advance(id);
     if (!next) return;
     if (next !== true) {
+      if ("error" in next && "ok" in next) throw next.error;
       if (next.privateReview) {
         await completePrivateReview(db, id);
         return;

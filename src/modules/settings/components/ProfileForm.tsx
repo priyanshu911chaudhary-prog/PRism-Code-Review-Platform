@@ -80,7 +80,7 @@ export function ProfilePage() {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Profile</CardTitle>
+          <CardTitle className="text-lg">Profile</CardTitle>
           <CardDescription>
             Manage your public profile and personal details
           </CardDescription>
@@ -109,7 +109,7 @@ export function ProfilePage() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Profile</CardTitle>
+        <CardTitle className="text-lg">Profile</CardTitle>
         <CardDescription>
           Manage your public profile and personal details
         </CardDescription>
@@ -117,14 +117,14 @@ export function ProfilePage() {
 
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-8">
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center gap-5 p-5 rounded-xl bg-gradient-to-r from-secondary to-muted/30">
             <Blobatar
               name={profile?.id || name || "User"}
               src={profile?.image || undefined}
               title={name || "Profile"}
               className="h-20 w-20 border shadow-sm rounded-full"
             />
-            <div className="space-y-1.5">
+            <div className="min-w-0 break-words space-y-1.5">
               <h3 className="font-medium text-lg leading-none">
                 Profile Picture
               </h3>
@@ -165,7 +165,7 @@ export function ProfilePage() {
             </div>
           </div>
 
-          <div className="flex justify-end pt-2">
+          <div className="flex justify-end border-t pt-5">
             <Button
               type="submit"
               disabled={updateMutation.isPending || isUnchanged}

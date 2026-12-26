@@ -95,7 +95,7 @@ export async function dashboardMetrics(
     .map((d) => ({
       date: d.date,
       count: d.contributionCount,
-      level: Math.min(4, Math.floor(d.contributionCount / 3)),
+      level: Math.min(4, Math.ceil(d.contributionCount / 3)),
     }));
   for (const d of contributions) {
     const month = buckets.get(d.date.slice(0, 7));

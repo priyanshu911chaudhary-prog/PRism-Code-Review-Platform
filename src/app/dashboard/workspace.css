@@ -1,0 +1,65 @@
+@layer components {
+  .workspace [data-slot="card"] {
+    min-width: 0;
+    --card-spacing: clamp(1rem, 2vw, 1.45rem);
+    border: 1px solid var(--border);
+    box-shadow: 0 3px 8px -5px #17174416;
+  }
+}
+.workspace [data-slot="card-title"] {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.workspace [data-slot="button"][data-variant="default"] {
+  background: linear-gradient(112deg, #6148e8, #5735c5);
+  color: white;
+  box-shadow: 0 3px 8px #4c30be21;
+}
+.workspace [data-slot="button"][data-variant="default"]:hover {
+  filter: brightness(1.08);
+}
+.workspace input:not([type="checkbox"]),
+.workspace select {
+  background-color: var(--card);
+}
+.workspace [role="alert"] {
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--destructive) 8%, var(--card));
+  padding: 1rem;
+}
+.workspace .recharts-cartesian-axis-tick-value {
+  fill: var(--muted-foreground);
+}
+.workspace .prose {
+  overflow-wrap: anywhere;
+}
+.workspace .prose :where(pre, table) {
+  display: block;
+  overflow-x: auto;
+}
+.spotlight {
+  position: relative;
+  isolation: isolate;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .spotlight::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    opacity: 0;
+    transition: opacity 0.25s;
+    background: radial-gradient(
+      260px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+      color-mix(in srgb, var(--primary) 13%, transparent),
+      transparent
+    );
+  }
+  .spotlight:hover::before {
+    opacity: 1;
+  }
+  .workspace .spotlight:hover {
+    border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  }
+}

@@ -1,8 +1,10 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
 import { z } from "zod";
 import { excludedPath, readSafe } from "../lib/index-source";
 import {
   coverageSummary,
+  evidencePath,
   type CoverageReason,
   type ReviewCoverage,
 } from "@/modules/review/lib/coverage";
@@ -65,7 +67,13 @@ export type Model = (
   role: (typeof roles)[number],
   prompt: string,
   maxOutput: number,
-) => Promise<{ text: string; input: number; output: number }>;
+) => Promise<{
+  text: string;
+  input: number;
+  output: number;
+  cached?: number;
+  incomplete?: boolean;
+}>;
 export interface Hunk {
   file: string;
   lines: { line: number; text: string }[];
@@ -107,6 +115,9 @@ export async function safeText(value: string, limit: number) {
 }
 export async function classify(diff: string, limits: Limits) {
   const hunks: Hunk[] = [];
+  // Buffer optional context separately so even a full hunk of deletions
+  // cannot crowd out the added lines that findings must reference.
+  const surrounding = new Map<Hunk, string[]>();
   const reasons = new Set<CoverageReason>();
   const partialFiles = new Set<string>();
   let file = "",
@@ -118,6 +129,7 @@ export async function classify(diff: string, limits: Limits) {
     sections = 0,
     fileHeaders = 0,
     hasTextHeader = false;
+  let contextSize = 0;
   for (const row of diff.split(/\r?\n/)) {
     if (row.startsWith("diff --git ")) {
       if (sections && !hasTextHeader) reasons.add("filtered");
@@ -131,13 +143,9 @@ export async function classify(diff: string, limits: Limits) {
     if (!left && !right && row.startsWith("+++ ")) {
       hasTextHeader = true;
       fileHeaders++;
-      file = row.startsWith("+++ b/") ? row.slice(6) : "";
+      file = row.startsWith("+++ b/") ? row.slice(6).replace(/\t$/, "") : "";
       if (row === "+++ /dev/null") reasons.add("unanchored");
-      else if (
-        excludedPath(file) ||
-        file.length > 512 ||
-        !/^[\w./ -]+$/.test(file)
-      ) {
+      else if (excludedPath(file) || !evidencePath.safeParse(file).success) {
         reasons.add("filtered");
         file = "";
       }
@@ -150,16 +158,24 @@ export async function classify(diff: string, limits: Limits) {
       line = Number(header[2]);
       right = Number(header[3] ?? 1);
       current = file ? { file, lines: [], excerpt: "" } : undefined;
-      if (current) hunks.push(current);
+      if (current) {
+        hunks.push(current);
+        surrounding.set(current, []);
+        contextSize = 0;
+      }
       continue;
     }
     if ((!left && !right) || !/^[-+ ]/.test(row)) continue;
     const added = row[0] === "+",
       removed = row[0] === "-";
     if (current) {
-      if (current.excerpt.length + row.length < 4000) {
-        current.excerpt += (removed ? "-" : String(line)) + ": " + row + "\n";
-        if (added) current.lines.push({ line, text: row.slice(1) });
+      const numbered = (removed ? "-" : String(line)) + ": " + row + "\n";
+      if (added && current.excerpt.length + numbered.length <= 4000) {
+        current.excerpt += numbered;
+        current.lines.push({ line, text: row.slice(1) });
+      } else if (!added && contextSize + numbered.length <= 4000) {
+        surrounding.get(current)!.push(numbered);
+        contextSize += numbered.length;
       } else {
         capped = true;
         current.partial = true;
@@ -173,6 +189,15 @@ export async function classify(diff: string, limits: Limits) {
     if (!added) left = Math.max(0, left - 1);
   }
   if (sections && !hasTextHeader) reasons.add("filtered");
+  for (const hunk of hunks) {
+    for (const text of surrounding.get(hunk)!) {
+      if (hunk.excerpt.length + text.length <= 4000) hunk.excerpt += text;
+      else {
+        hunk.partial = capped = true;
+        reasons.add("diff-cap");
+      }
+    }
+  }
   const risk = (h: Hunk) =>
     Number(
       /auth|token|payment|permission|query|transaction|password/i.test(
@@ -231,6 +256,39 @@ export class AnalysisFailure extends Error {
     super("All review specialists failed");
   }
 }
+function retryDelay(error: unknown) {
+  if (
+    error instanceof SyntaxError ||
+    (error instanceof Error &&
+      ["shape", "invalid", "size"].includes(error.message))
+  )
+    return 0;
+  if (!error || typeof error !== "object") return null;
+  const e = error as {
+    statusCode?: number;
+    status?: number;
+    name?: string;
+    isRetryable?: boolean;
+    responseHeaders?: Record<string, string>;
+  };
+  const status = e.statusCode ?? e.status;
+  if (
+    !e.isRetryable &&
+    ![408, 429, 500, 502, 503, 504].includes(status ?? 0) &&
+    e.name !== "TimeoutError"
+  )
+    return null;
+  const header = e.responseHeaders?.["retry-after"];
+  const delay = header
+    ? Number.isFinite(Number(header))
+      ? Number(header) * 1000
+      : Date.parse(header) - Date.now()
+    : NaN;
+  return Number.isFinite(delay)
+    ? Math.max(0, delay)
+    : 1000 + Math.floor(Math.random() * 500);
+}
+
 export async function analyze(
   model: Model,
   data: Inputs,
@@ -260,37 +318,47 @@ export async function analyze(
   const contexts = (
     await Promise.all(data.context.map((s) => safeText(s, 240)))
   ).filter(Boolean);
-  const blocks = excerpts.map((s, i) => ({
-    file: data.hunks[i].file,
-    lines: s.split("\n"),
-  }));
+  const blocks = excerpts.map((s, i) => {
+    const lines = s.split("\n").filter(Boolean);
+    return {
+      file: data.hunks[i].file,
+      additions: lines.filter((line) => /^\d+: \+/.test(line)),
+      surrounding: lines.filter((line) => !/^\d+: \+/.test(line)),
+      total: lines.length,
+    };
+  });
   const frame = (evidence: string[]) =>
     untrustedFrame({ title, description, evidence, context: contexts });
   const evidence: string[] = [];
   const submittedLines = blocks.map(() => new Set<number>());
   const packedCounts = blocks.map(() => 0);
-  outer: for (let i = 0; blocks.some((b) => i < b.lines.length); i++)
-    for (const [block, b] of blocks.entries()) {
-      if (!b.lines[i]) continue;
-      const next = b.file + " " + b.lines[i];
-      if (
-        bytes(prefix) + bytes(frame([...evidence, next])) + maxOutput + 128 >
-        share
-      ) {
-        capped = true;
-        break outer;
+  // Across *all* hunks, pack additions first. This also handles checkpoints
+  // written before classification prioritized added lines.
+  for (const group of ["additions", "surrounding"] as const) {
+    for (let i = 0; blocks.some((b) => i < b[group].length); i++) {
+      for (const [block, b] of blocks.entries()) {
+        const text = b[group][i];
+        if (!text || (group === "surrounding" && !submittedLines[block].size))
+          continue;
+        const next = b.file + " " + text;
+        if (
+          bytes(prefix) + bytes(frame([...evidence, next])) + maxOutput + 128 >
+          share
+        ) {
+          capped = true;
+          continue;
+        }
+        evidence.push(next);
+        packedCounts[block]++;
+        if (group === "additions")
+          submittedLines[block].add(parseInt(text, 10));
       }
-      evidence.push(next);
-      packedCounts[block]++;
-      const addedLine = /^(\d+): \+/.exec(b.lines[i]);
-      if (addedLine) submittedLines[block].add(Number(addedLine[1]));
     }
+  }
   const packedHunks = data.hunks.map((hunk, index) => ({
     ...hunk,
     lines: hunk.lines.filter(({ line }) => submittedLines[index].has(line)),
-    partial:
-      hunk.partial ||
-      packedCounts[index] < blocks[index].lines.filter(Boolean).length,
+    partial: hunk.partial || packedCounts[index] < blocks[index].total,
   }));
   const result = () => ({
     findings,
@@ -305,7 +373,8 @@ export async function analyze(
   });
   if (packedHunks.every((h) => !h.lines.length)) return result();
 
-  async function specialist(role: (typeof roles)[number]) {
+  const retries = new Map<(typeof roles)[number], number>();
+  async function specialist(role: (typeof roles)[number], retry = false) {
     const prompt = prefix + role + frame(evidence);
     if (bytes(prompt) + maxOutput + 64 > share || !evidence.length) {
       capped = true;
@@ -356,12 +425,31 @@ export async function analyze(
         (e instanceof Error && ["size", "shape"].includes(e.message))
       )
         invalid++;
-      failed.push(role);
+      const delay = retryDelay(e);
+      if (!retry && delay !== null && delay <= 12000)
+        retries.set(role, Date.now() + delay);
+      else failed.push(role);
     }
   }
-  if (serial) {
-    for (const role of roles) await specialist(role);
-  } else await Promise.all(roles.map(specialist));
+  // Avoid bursts of five simultaneous calls. Retry only missing results after
+  // the first pass, never repeat a completed specialist or exceed the budget.
+  const width = serial ? 1 : 2;
+  for (let i = 0; i < roles.length; i += width)
+    await Promise.all(
+      roles.slice(i, i + width).map((role) => specialist(role)),
+    );
+  for (const [role, after] of retries) {
+    if (
+      input + output + bytes(prefix + role + frame(evidence)) + maxOutput + 64 >
+      limits.tokens
+    ) {
+      capped = true;
+      failed.push(role);
+      continue;
+    }
+    if (after > Date.now()) await sleep(after - Date.now());
+    await specialist(role, true);
+  }
   if (failed.length === roles.length)
     throw new AnalysisFailure(input, output, invalid);
   if (completed) {
@@ -407,7 +495,7 @@ export function graphCoverage(
     changedFiles,
     filesWithEvidence: submitted.size,
     evidenceFiles: [...submitted]
-      .filter((path) => path.length <= 512 && /^[\w./ -]+$/.test(path))
+      .filter((path) => evidencePath.safeParse(path).success)
       .slice(0, 3),
     partialFiles: [...submitted].filter((path) => partial.has(path)).length,
     reasons: [...reasons],
@@ -495,7 +583,7 @@ export function synthesize(
 ) {
   if (coverage?.mode === "graph") {
     const formatFinding = (f: Finding) =>
-      `- ${f.file}:${f.line} (${f.category}, ${f.severity}): ${f.explanation}`;
+      `- ${f.file.replaceAll("[", "\\[")}:${f.line} (${f.category}, ${f.severity}): ${f.explanation}`;
     return [
       "## Reviewer brief",
       ...findings.slice(0, 3).map(formatFinding),

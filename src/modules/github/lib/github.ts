@@ -1,3 +1,4 @@
+import { demoContributionDate } from "@/modules/dashboard/lib/contribution-dates";
 import type { Calendar } from "@/modules/dashboard/lib/metrics";
 import { env } from "@/env";
 import { Octokit } from "octokit";
@@ -33,11 +34,9 @@ export async function fetchUserContribution(token: string, username: string) {
     for (let w = 0; w < 52; w++) {
       const days = [];
       for (let d = 0; d < 7; d++) {
-        const date = new Date(now);
-        date.setDate(now.getDate() - (52 - w) * 7 - (6 - d));
         days.push({
           contributionCount: (w * 3 + d * 7) % 9,
-          date: date.toISOString().split("T")[0],
+          date: demoContributionDate(now, w, d),
           color: "#216e39",
         });
       }

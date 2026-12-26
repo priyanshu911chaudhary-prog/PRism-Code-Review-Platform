@@ -2,15 +2,8 @@
 
 import { authClient } from "@/lib/authClient";
 import { useRouter } from "next/navigation";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-} from "@/components/ui/card";
+import s from "./showcase/showcase.module.css";
 import { Button } from "@/components/ui/button";
-import { GithubLight } from "@/components/ui/svgs/githubLight";
 import { GithubDark } from "@/components/ui/svgs/githubDark";
 
 const LoginUI = ({
@@ -55,54 +48,39 @@ const LoginUI = ({
   };
 
   return (
-    <Card className="w-full max-w-sm mx-auto shadow-xl">
-      <CardHeader className="text-center">
-        <h2 className="font-heading text-2xl font-semibold leading-snug tracking-tight">
-          Start reviewing.
-        </h2>
-        <CardDescription>
-          Sign in with GitHub to connect your first repository.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {error && (
-          <p role="alert" className="mb-4 text-sm text-destructive text-center">
-            {error}
-          </p>
-        )}
+    <div>
+      <h2>Try PRism on your next pull request.</h2>
+      {error && (
+        <p role="alert" className="mb-4 text-sm text-destructive text-center">
+          {error}
+        </p>
+      )}
 
+      <Button
+        className={s.primary}
+        onClick={onGithubLogin}
+        disabled={isLoading}
+      >
+        {isLoading ? (
+          <div className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+        ) : (
+          <GithubDark className="size-5" aria-hidden />
+        )}
+        Sign in with GitHub
+      </Button>
+
+      {demo && (
         <Button
-          variant="outline"
-          className="w-full font-medium"
-          onClick={onGithubLogin}
+          variant="secondary"
+          className="mx-auto mt-4 flex"
+          onClick={handleDemoLogin}
           disabled={isLoading}
         >
-          {isLoading ? (
-            <div className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-          ) : (
-            <div className="mr-2 flex h-5 w-5 items-center justify-center">
-              <GithubLight className="h-full w-full dark:hidden" />
-              <GithubDark className="h-full w-full hidden dark:block" />
-            </div>
-          )}
-          Sign in with GitHub
+          Sign in with Demo Account
         </Button>
-
-        {demo && (
-          <Button
-            variant="secondary"
-            className="w-full font-medium mt-4 border-border/50"
-            onClick={handleDemoLogin}
-            disabled={isLoading}
-          >
-            Sign in with Demo Account
-          </Button>
-        )}
-      </CardContent>
-      <CardFooter className="text-center text-sm text-muted-foreground flex justify-center">
-        GitHub sign-in requests access to your repositories.
-      </CardFooter>
-    </Card>
+      )}
+      <p>GitHub sign-in requests access to your repositories.</p>
+    </div>
   );
 };
 

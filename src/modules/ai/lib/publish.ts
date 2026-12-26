@@ -79,14 +79,20 @@ export async function publishReview(
       let inline =
         job.githubReviewId !== null
           ? { id: Number(job.githubReviewId), html_url: storedLink }
-          : findings.length && remote.findInline
+          : remote.findInline
             ? await remote.findInline(marker)
             : null;
       const existing =
-        job.githubCommentId === null
-          ? await remote.find(marker)
-          : { id: Number(job.githubCommentId), html_url: storedLink };
-      if ((await remote.head()) !== job.headSha) {
+        job.githubCommentId !== null
+          ? { id: Number(job.githubCommentId), html_url: storedLink }
+          : inline
+            ? null
+            : await remote.find(marker);
+      // A matching marker proves GitHub accepted this job before the response
+      // was lost. Never modify that post on a different revision.
+      const recovered = job.status === "POSTING" && (inline || existing);
+      const canWrite = !recovered && (await remote.head()) === job.headSha;
+      if (!canWrite && !inline && !existing) {
         await finishInTransaction(tx, id, "SUPERSEDED", null);
         return "SUPERSEDED";
       }
@@ -118,7 +124,9 @@ export async function publishReview(
         }
       }
       const comment = existing
-        ? await remote.update(existing.id, body, job.headSha)
+        ? canWrite
+          ? await remote.update(existing.id, body, job.headSha)
+          : existing
         : inline
           ? null
           : await remote.create(body, job.headSha);
@@ -138,7 +146,7 @@ export async function publishReview(
             post: Date.now() - start,
           },
           prTitle,
-          review: cleanReview,
+          review: !canWrite && job.review ? job.review : cleanReview,
           status: "DONE",
           diff: null,
           description: null,

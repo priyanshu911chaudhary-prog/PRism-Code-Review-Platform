@@ -3,14 +3,10 @@
 import { useMemo } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { repositoryReviewReadiness } from "@/modules/repository/actions";
+import { IndexProgress } from "@/modules/repository/components/index-progress";
 import { ReviewControls } from "@/modules/repository/components/review-controls";
 
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,6 +21,7 @@ import {
 import { Empty, EmptyTitle, EmptyDescription } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
 import { Blobatar } from "@/components/ui/blobatar";
+import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { PageHeader } from "@/components/PageHeader";
 import { ErrorState } from "@/components/ErrorState";
 
@@ -147,9 +144,9 @@ const RepositoryPage = () => {
               data?: Awaited<ReturnType<typeof repositoryReviewReadiness>>;
             };
           }) =>
-            query.state.data?.some((repo) => repo.pending)
+            query.state.data?.some((repo) => repo.pending && !repo.scheduledAt)
               ? 5000
-              : (false as const),
+              : 30000,
           refetchIntervalInBackground: false,
         };
       },
@@ -184,8 +181,8 @@ const RepositoryPage = () => {
         description="Disconnecting frees a slot. Past reviews and usage stay on your account."
       />
 
-      <div className="flex flex-col md:flex-row gap-4">
-        <div className="relative flex-1">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_auto_auto] rounded-2xl border bg-card p-3">
+        <div className="relative sm:col-span-2 lg:col-span-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             type="text"
@@ -193,12 +190,12 @@ const RepositoryPage = () => {
             placeholder="Search repositories"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9"
+            className="pl-9 h-10"
           />
         </div>
 
         <Select value={language} onValueChange={setLanguage}>
-          <SelectTrigger className="w-full md:w-[180px]">
+          <SelectTrigger className="w-full lg:w-[175px] !h-10">
             <SelectValue placeholder="Language" />
           </SelectTrigger>
           <SelectContent>
@@ -212,7 +209,7 @@ const RepositoryPage = () => {
         </Select>
 
         <Select value={sortBy} onValueChange={setSortBy}>
-          <SelectTrigger className="w-full md:w-[180px]">
+          <SelectTrigger className="w-full lg:w-[175px] !h-10">
             <SelectValue placeholder="Sort By" />
           </SelectTrigger>
           <SelectContent>
@@ -224,7 +221,11 @@ const RepositoryPage = () => {
         </Select>
       </div>
 
-      <div className="grid gap-4" role="feed" aria-busy={isFetchingNextPage}>
+      <div
+        className="grid grid-cols-1 gap-4"
+        role="feed"
+        aria-busy={isFetchingNextPage}
+      >
         {isLoading && (
           <div className="flex justify-center p-8">
             <Spinner className="size-8 text-muted-foreground" />
@@ -245,12 +246,17 @@ const RepositoryPage = () => {
           </Empty>
         )}
 
+        {readinessQueries.some((query) => query.isError) && (
+          <p className="px-3 text-sm text-muted-foreground" role="status">
+            Index status unavailable. Retrying automatically.
+          </p>
+        )}
         {filteredRepositories.map((repo: Repository) => (
-          <Card
+          <SpotlightCard
             key={repo.id}
-            className="hover:shadow-md transition-all duration-200 border-border/50 bg-card/50"
+            className="transition-colors duration-200"
           >
-            <CardHeader className="pb-3 md:pb-4">
+            <CardHeader>
               <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                 <div className="space-y-3 flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -259,7 +265,7 @@ const RepositoryPage = () => {
                       className="h-8 w-8 rounded-lg"
                       blobatar={{ animate: "hover" }}
                     />
-                    <CardTitle className="text-xl truncate mr-2">
+                    <CardTitle className="text-lg [overflow-wrap:anywhere]">
                       {repo.name}
                     </CardTitle>
 
@@ -291,7 +297,14 @@ const RepositoryPage = () => {
 
                   {(() => {
                     const controls = readiness.get(String(repo.id));
-                    return controls && <ReviewControls {...controls} />;
+                    return (
+                      controls && (
+                        <>
+                          <IndexProgress status={controls} />
+                          <ReviewControls {...controls} />
+                        </>
+                      )
+                    );
                   })()}
 
                   {repo.description && (
@@ -357,7 +370,7 @@ const RepositoryPage = () => {
                 </div>
               </div>
             </CardHeader>
-          </Card>
+          </SpotlightCard>
         ))}
       </div>
 

@@ -8,8 +8,7 @@ import {
   type VectorStore,
 } from "@/modules/ai/lib/index-lifetime";
 import { pineconeIndex } from "@/lib/pinecone";
-import { embed } from "ai";
-import { google } from "@/lib/ai";
+import { queryEmbedding } from "@/modules/ai/lib/query-embedding";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { githubCredential } from "@/modules/github/lib/credential";
 import {
@@ -66,16 +65,12 @@ export function providers(db: PrismaClient): Providers {
       tokens: env.REVIEW_MAX_TOKENS,
     },
     model: graphModel,
-    search: async (r, hunks, budget) => {
+    search: async (r, hunks, budget, meter) => {
       let tokens = 0,
         capped = false;
       const context = await readyContext(db, r.id, async (snapshot) => {
         const found = await retrieveHunks(hunks, budget, async (query) => {
-          const embedding = await embed({
-            model: google.embeddingModel("gemini-embedding-2"),
-            value: query,
-            maxRetries: 0,
-          });
+          const embedding = await queryEmbedding(query, meter);
           const result = await pineconeIndex
             .namespace(namespace(snapshot))
             .query({
@@ -101,10 +96,8 @@ export function providers(db: PrismaClient): Providers {
           return {
             semantic,
             keyword,
-            tokens:
-              embedding.usage.tokens > 0
-                ? embedding.usage.tokens
-                : Buffer.byteLength(query),
+            // Byte fallback only bounds retrieval, never provider charges.
+            tokens: embedding.tokens ?? Buffer.byteLength(query),
           };
         });
         tokens = found.tokens;

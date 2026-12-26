@@ -1,30 +1,37 @@
+import { Plus } from "lucide-react";
+import { ACCOUNT_REVIEWS, TIER_LIMITS } from "@/modules/payment/lib/limits";
+import s from "./showcase/showcase.module.css";
+const items = [
+  [
+    "Does PRism change my code?",
+    "PRism posts feedback and suggestions. You decide what to apply and merge. Check AI suggestions and run your own tests.",
+  ],
+  [
+    "Can I control when reviews run?",
+    "Yes. Pause automatic reviews for a repository or skip drafts. You can also request a review for a specific open pull request.",
+  ],
+  [
+    "What’s included for free?",
+    `Connect up to ${TIER_LIMITS.FREE.repositories} repositories at once. The Free plan includes ${TIER_LIMITS.FREE.reviewsPerRepo} reviews per repository and ${ACCOUNT_REVIEWS.FREE} total over the life of your account. Pro includes ${TIER_LIMITS.PRO.repositories} active connections, ${TIER_LIMITS.PRO.reviewsPerRepo} reviews per repository and ${ACCOUNT_REVIEWS.PRO} total per billing cycle.`,
+  ],
+  [
+    "What happens when I disconnect?",
+    "New reviews stop and PRism removes the code index. Your past reviews stay available, and reconnecting preserves your usage.",
+  ],
+];
 export default function TrustSection() {
   return (
-    <section className="mx-auto grid max-w-5xl gap-8 px-6 py-16 md:grid-cols-3">
-      <div>
-        <h3 className="mb-3 text-lg font-semibold">
-          You choose what to change
-        </h3>
-        <p className="text-muted-foreground">
-          PRism posts review feedback. Applying changes stays with your team.
-        </p>
-      </div>
-      <div>
-        <h3 className="mb-3 text-lg font-semibold">
-          Check suggestions before merging
-        </h3>
-        <p className="text-muted-foreground">
-          AI feedback can be wrong. Run your own tests and review each
-          suggestion.
-        </p>
-      </div>
-      <div>
-        <h3 className="mb-3 text-lg font-semibold">Revision checks</h3>
-        <p className="text-muted-foreground">
-          If the pull request head has changed at the final check, PRism skips
-          the outdated review.
-        </p>
-      </div>
+    <section className={s.faq} id="faq">
+      <h2>Frequently asked questions</h2>
+      {items.map(([q, a]) => (
+        <details key={q}>
+          <summary>
+            {q}
+            <Plus size={20} />
+          </summary>
+          <p>{a}</p>
+        </details>
+      ))}
     </section>
   );
 }

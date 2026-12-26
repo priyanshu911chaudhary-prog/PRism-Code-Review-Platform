@@ -47,10 +47,10 @@ export function RequestReviewForm() {
 
   return (
     <section
-      className="rounded-lg border p-4"
+      className="rounded-2xl border bg-gradient-to-r from-secondary/65 to-card p-5 sm:p-6"
       aria-labelledby="on-demand-title"
     >
-      <h2 className="font-semibold" id="on-demand-title">
+      <h2 className="font-semibold tracking-tight text-lg" id="on-demand-title">
         Request a review
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">
@@ -78,9 +78,9 @@ export function RequestReviewForm() {
         (options.data.repositories.length ? (
           <form
             onSubmit={submit}
-            className="mt-3 flex flex-wrap items-end gap-3"
+            className="mt-4 flex flex-wrap items-end gap-4"
           >
-            <label className="grid min-w-0 gap-1.5 text-sm font-medium">
+            <label className="grid min-w-0 flex-[1_1_15rem] gap-1.5 text-sm font-medium">
               Repository
               <select
                 required

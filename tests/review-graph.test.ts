@@ -69,6 +69,42 @@ describe("review graph", () => {
     );
   });
 
+  it("recovers a throttled, unavailable and malformed specialist without repeating successes", async () => {
+    const { hunks } = await classify(diff, limits);
+    const calls = new Map<string, number>();
+    let live = 0,
+      peak = 0;
+    const model: Model = async (role) => {
+      const n = (calls.get(role) ?? 0) + 1;
+      calls.set(role, n);
+      peak = Math.max(peak, ++live);
+      await Promise.resolve();
+      live--;
+      if (n === 1 && (role === "logic" || role === "security"))
+        throw {
+          statusCode: role === "logic" ? 429 : 503,
+          responseHeaders: { "retry-after": "0" },
+        };
+      return {
+        text: n === 1 && role === "performance" ? "invalid" : "[]",
+        input: 10,
+        output: 2,
+      };
+    };
+    const result = await analyze(
+      model,
+      { title: "", description: "", hunks, context: [] },
+      limits,
+    );
+    expect(peak).toBeLessThanOrEqual(2);
+    expect(result).toMatchObject({
+      completed: 5,
+      failed: [],
+      input: 60,
+      output: 12,
+    });
+    expect([...calls.values()].sort()).toEqual([1, 1, 2, 2, 2]);
+  });
   it("reports zero evidence for a deletion-only patch without running specialists", async () => {
     const { hunks, classification } = await classify(
       "diff --git a/pay.py b/pay.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-return 1",

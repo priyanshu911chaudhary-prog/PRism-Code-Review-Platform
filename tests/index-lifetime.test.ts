@@ -13,6 +13,10 @@ import {
 } from "../src/modules/ai/lib/index-lifetime";
 import { type Vector, namespace } from "../src/modules/ai/lib/index-batches";
 import { purgeExpired } from "../src/lib/queue/retention";
+import {
+  activeProgress,
+  retryFailedIndex,
+} from "../src/modules/repository/lib/index-progress";
 import { acceptPush } from "../src/modules/github/lib/push";
 vi.mock("server-only", () => ({}));
 let database: Awaited<ReturnType<typeof startDatabase>>;
@@ -265,7 +269,7 @@ test("empty index posts an explicit diff-only note even if the model omits it", 
         headSha: "rev",
         title: "title",
         description: "",
-        diff: "diff",
+        diff: "+++ b/a.py\n@@ -0,0 +1 @@\n+value = 1",
       }),
       search: async () => ({
         tokens: 0,
@@ -345,4 +349,85 @@ test("remote deletion retires snapshots and failed namespace removal replays thr
   const store = new Fake();
   await db.$transaction((tx) => deleteSnapshot(tx, s.id, store));
   expect(await db.indexSnapshot.findUnique({ where: { id: s.id } })).toBeNull();
+});
+
+test("retry queues one fresh intent only for the owner and current failed connection", async () => {
+  const { db } = database;
+  const owner = await createUser(db);
+  const r = await createRepository(db, owner.id);
+  const retry = (v: Date, userId = owner.id, generation = r.generation) =>
+    retryFailedIndex(db, userId, r.id, generation, v);
+  expect(await retry(r.updatedAt)).toBe(false);
+  const fail = async (indexError: string) =>
+    db.repository.update({ where: { id: r.id }, data: { indexError } });
+  const deleted = await fail("GitHub repository deleted");
+  expect(await retry(deleted.updatedAt)).toBe(false);
+  const failed = await fail("Provider HTTP 429");
+  expect(await retry(failed.updatedAt, (await createUser(db)).id)).toBe(false);
+  expect(await retry(failed.updatedAt, owner.id, r.generation + 1)).toBe(false);
+  expect(await retry(new Date(0))).toBe(false);
+  const old = await db.queueOutbox.create({
+    data: {
+      job: "index-repo",
+      targetId: r.id,
+      publishedAt: new Date(),
+      attempts: 2,
+    },
+  });
+  const results = await Promise.all([
+    retry(failed.updatedAt),
+    retry(failed.updatedAt),
+  ]);
+  expect(results.sort()).toEqual([false, true]);
+  const intents = await db.queueOutbox.findMany({ where: { targetId: r.id } });
+  expect(intents).toHaveLength(1);
+  expect(intents[0]).toMatchObject({
+    id: expect.not.stringMatching(old.id),
+    attempts: 0,
+    publishedAt: null,
+  });
+  expect(
+    await db.repository.findUniqueOrThrow({ where: { id: r.id } }),
+  ).toMatchObject({ indexError: null, generation: r.generation });
+  const disconnected = await db.repository.update({
+    where: { id: r.id },
+    data: { disconnectedAt: new Date(), indexError: "failed" },
+  });
+  expect(await retry(disconnected.updatedAt)).toBe(false);
+});
+
+test("progress counts eligible files and committed chunks across interrupted builds", async () => {
+  const { db } = database,
+    store = new Fake();
+  const r = await createRepository(db, (await createUser(db)).id);
+  const input = source("progress", {
+    "a.ts": "export const a=1;",
+    "node_modules/b.ts": "ignored",
+    "c.ts": "export const c=2;",
+  });
+  const build = () =>
+    db.$transaction((tx) => buildSnapshot(db, tx, r.id, input, 1024, store), {
+      timeout: 30000,
+    });
+  store.embed.mockResolvedValueOnce([1]).mockRejectedValueOnce(Error("pause"));
+  await expect(build()).rejects.toThrow("pause");
+  const current = await db.indexSnapshot.findFirstOrThrow({
+    where: { repositoryId: r.id, status: "BUILDING" },
+  });
+  expect((await activeProgress(db, [current])).get(r.id)).toEqual({
+    processed: 1,
+    total: 2,
+    chunks: 1,
+  });
+  expect(
+    (await activeProgress(db, [{ ...current, totalFiles: null }])).get(r.id)
+      ?.total,
+  ).toBeNull();
+  expect(await build()).toBe(true);
+  expect((await activeProgress(db, [current])).get(r.id)).toEqual({
+    processed: 2,
+    total: 2,
+    chunks: 2,
+  });
+  expect(store.embed).toHaveBeenCalledTimes(3);
 });

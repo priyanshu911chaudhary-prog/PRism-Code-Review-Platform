@@ -41,6 +41,7 @@ import {
   RefreshCw,
   Zap,
 } from "lucide-react";
+import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { PageHeader } from "@/components/PageHeader";
 import { ErrorState } from "@/components/ErrorState";
 
@@ -48,7 +49,7 @@ const PLAN_FEATURES = {
   free: [
     { name: "5 active repositories", included: true },
     { name: "5 reviews per repository, 25 total for life", included: true },
-    { name: "AI code reviews", included: true },
+    { name: "Legacy single-prompt reviews", included: true },
   ],
   pro: [
     { name: "10 active repositories", included: true },
@@ -56,7 +57,7 @@ const PLAN_FEATURES = {
       name: "25 reviews per repository, 250 total per billing cycle",
       included: true,
     },
-    { name: "AI code reviews", included: true },
+    { name: "Graph specialist reviews with inline findings", included: true },
   ],
 };
 
@@ -145,7 +146,7 @@ export default function SubscriptionPage() {
       <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500">
         <div className="space-y-2">
           <Skeleton className="h-8 w-48" />
-          <Skeleton className="h-4 w-96" />
+          <Skeleton className="h-4 w-full max-w-96" />
         </div>
 
         <div className="grid md:grid-cols-2 gap-6">
@@ -218,18 +219,17 @@ export default function SubscriptionPage() {
   return (
     <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto">
       {/* Header Area */}
-      <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <PageHeader
           title="Subscription"
           description="Manage your billing plan, usage, and preferences."
         />
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Button
             variant="outline"
             size="sm"
             onClick={handleSync}
             disabled={syncLoading || isLoading}
-            className="hidden sm:flex"
           >
             <RefreshCw
               className={`mr-2 size-4 ${syncLoading ? "animate-spin" : ""}`}
@@ -252,7 +252,7 @@ export default function SubscriptionPage() {
 
       {/* Current Usage Overview */}
       <div className="grid md:grid-cols-2 gap-6">
-        <Card className="relative overflow-hidden border-primary/20 bg-primary/5">
+        <SpotlightCard className="bg-gradient-to-br from-secondary to-card">
           <CardHeader className="pb-3">
             <CardTitle className="text-lg flex items-center gap-2">
               Current Plan
@@ -276,7 +276,7 @@ export default function SubscriptionPage() {
             </div>
             <Progress value={repositoriesPercentage} className="h-2 mt-2" />
           </CardContent>
-        </Card>
+        </SpotlightCard>
 
         <Card>
           <CardHeader className="pb-3">
@@ -288,7 +288,7 @@ export default function SubscriptionPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-1 text-sm">
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-3 text-sm">
               <span className="text-muted-foreground">Email:</span>
               <span className="font-medium truncate">{data.user.email}</span>
               <span className="text-muted-foreground">Status:</span>
@@ -311,7 +311,7 @@ export default function SubscriptionPage() {
       {data.limits && (
         <Card>
           <CardHeader>
-            <CardTitle>Review usage</CardTitle>
+            <CardTitle className="text-lg">Review usage</CardTitle>
             <CardDescription>
               {isPro
                 ? "Pro usage resets each billing cycle."
@@ -327,7 +327,7 @@ export default function SubscriptionPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="flex justify-between text-sm font-medium">
+            <div className="flex flex-wrap gap-2 justify-between text-sm font-medium">
               <span>
                 Account reviews · {data.limits.account.pending} pending
               </span>
@@ -379,13 +379,15 @@ export default function SubscriptionPage() {
         <h2 className="text-2xl font-bold tracking-tight mb-6">
           Available Plans
         </h2>
-        <div className="grid md:grid-cols-2 gap-8">
+        <div className="grid lg:grid-cols-2 gap-5">
           {/* Free Plan */}
           <Card
             className={`relative flex flex-col ${!isPro ? "border-primary/50 shadow-md ring-1 ring-primary/20" : ""}`}
           >
             <CardHeader>
-              <CardTitle className="text-xl">Free</CardTitle>
+              <CardTitle className="text-xl flex items-center gap-3">
+                Free {!isPro && <Badge>Current plan</Badge>}
+              </CardTitle>
               <CardDescription>
                 Perfect for personal projects and trying things out.
               </CardDescription>
@@ -465,8 +467,8 @@ export default function SubscriptionPage() {
             className={`relative flex flex-col ${isPro ? "border-primary shadow-md ring-1 ring-primary/50" : "bg-gradient-to-br from-card to-primary/5"}`}
           >
             {!isPro && (
-              <div className="absolute top-0 right-0 -translate-y-1/2 translate-x-1/2">
-                <Badge className="bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white border-0 shadow-lg px-3 py-1">
+              <div className="absolute top-5 right-4">
+                <Badge className="bg-gradient-to-r from-[#5942d6] to-[#7035c9] text-white border-0 shadow-lg px-3 py-1">
                   <Sparkles className="size-3 mr-1" />
                   Recommended
                 </Badge>
@@ -474,14 +476,16 @@ export default function SubscriptionPage() {
             )}
             <CardHeader>
               <CardTitle className="text-xl flex items-center gap-2">
-                Pro
+                Pro {isPro && <Badge>Current plan</Badge>}
               </CardTitle>
               <CardDescription>
                 Higher limits for repositories and reviews, with fair-use caps.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex-1 space-y-6">
-              <div className="text-3xl font-bold">See price at checkout</div>
+              <div className="text-2xl font-semibold">
+                See price at checkout
+              </div>
               <ul className="space-y-3">
                 {PLAN_FEATURES.pro.map((feature, i) => (
                   <li key={i} className="flex items-center gap-3 text-sm">
@@ -506,7 +510,7 @@ export default function SubscriptionPage() {
             <CardFooter>
               {isPro ? (
                 <Button
-                  className="w-full bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:opacity-90 text-white"
+                  className="w-full bg-gradient-to-r from-[#5942d6] to-[#7035c9] hover:opacity-90 text-white"
                   onClick={handleManage}
                   disabled={portalLoading}
                 >
@@ -514,7 +518,7 @@ export default function SubscriptionPage() {
                 </Button>
               ) : (
                 <Button
-                  className="w-full bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:opacity-90 text-white"
+                  className="w-full bg-gradient-to-r from-[#5942d6] to-[#7035c9] hover:opacity-90 text-white"
                   onClick={handleUpgrade}
                   disabled={checkoutLoading}
                 >

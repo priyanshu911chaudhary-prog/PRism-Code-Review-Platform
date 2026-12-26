@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+export const evidencePath = z
+  .string()
+  .max(512)
+  .regex(/^[\w./ ()[\]-]+$/);
 const count = z.int().nonnegative();
 const scope = z.enum(["supplied", "limited", "none"]);
 const context = z.enum(["no-index", "no-matches", "included", "not-used"]);
@@ -17,6 +21,7 @@ export const coverageSchema = z.discriminatedUnion("mode", [
     mode: z.literal("legacy"),
     changedFiles: count.nullable(),
     input: scope,
+    diffSections: count.optional(),
     context,
   }),
   z.object({
@@ -24,14 +29,7 @@ export const coverageSchema = z.discriminatedUnion("mode", [
     mode: z.literal("graph"),
     changedFiles: count.nullable(),
     filesWithEvidence: count,
-    evidenceFiles: z
-      .array(
-        z
-          .string()
-          .max(512)
-          .regex(/^[\w./ -]+$/),
-      )
-      .max(3),
+    evidenceFiles: z.array(evidencePath).max(3),
     partialFiles: count,
     reasons: z.array(reason).max(5),
     context,
@@ -63,12 +61,19 @@ export function coverageSummary(coverage: ReviewCoverage) {
   if (coverage.mode === "legacy") {
     details.push(
       {
-        supplied: "Diff supplied. File-level coverage was not measured.",
-        limited:
-          "A limited diff was supplied. File-level coverage was not measured.",
+        supplied: "The model received the PR diff.",
+        limited: "The model received a limited PR diff.",
         none: "No diff evidence was supplied.",
       }[coverage.input],
     );
+    if (
+      coverage.input !== "none" &&
+      coverage.diffSections !== undefined &&
+      coverage.diffSections > 0
+    )
+      details.push(
+        `The input included ${coverage.diffSections} file ${coverage.diffSections === 1 ? "section" : "sections"}.`,
+      );
     if (coverage.changedFiles !== null)
       details.push(
         `GitHub reported ${coverage.changedFiles} changed ${coverage.changedFiles === 1 ? "file" : "files"}.`,

@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  BookOpen,
+  LayoutDashboard,
   Settings,
-  Code2,
-  MessageSquare,
+  FolderGit2,
+  GitPullRequest,
   CreditCard,
   ChevronUp,
   User,
@@ -22,6 +22,7 @@ import { LogoSymbol } from "@/components/Logo";
 
 import {
   Sidebar,
+  useSidebar,
   SidebarContent,
   SidebarFooter,
   SidebarHeader,
@@ -53,22 +54,23 @@ export const AppSidebar = () => {
   const { setTheme } = useTheme();
   const pathName = usePathname();
   const router = useRouter();
+  const { setOpenMobile } = useSidebar();
 
   const navigationItems = [
     {
       title: "Dashboard",
       url: "/dashboard",
-      icon: BookOpen,
+      icon: LayoutDashboard,
     },
     {
-      title: "Repository",
+      title: "Repositories",
       url: "/dashboard/repository",
-      icon: Code2,
+      icon: FolderGit2,
     },
     {
       title: "Reviews",
       url: "/dashboard/reviews",
-      icon: MessageSquare,
+      icon: GitPullRequest,
     },
     {
       title: "Subscription",
@@ -108,16 +110,19 @@ export const AppSidebar = () => {
 
   return (
     <Sidebar variant="sidebar" collapsible="icon">
-      <SidebarHeader>
+      <SidebarHeader className="h-16 justify-center border-b group-data-[state=expanded]:px-4">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
-              <Link href="/dashboard">
+              <Link
+                aria-label="PRism dashboard"
+                href="/dashboard"
+                onClick={() => setOpenMobile(false)}
+              >
                 <LogoSymbol className="!size-8 text-primary shrink-0" />
-                <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-semibold">PRism</span>
-                  <span className="truncate text-xs">Code Review Platform</span>
-                </div>
+                <span className="text-2xl tracking-[-0.05em] text-foreground font-bold">
+                  PRism
+                </span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -125,19 +130,27 @@ export const AppSidebar = () => {
       </SidebarHeader>
 
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>Menu</SidebarGroupLabel>
+        <SidebarGroup className="pt-5 group-data-[state=expanded]:px-4">
+          <SidebarGroupLabel className="mb-2 uppercase tracking-widest text-[11px] font-semibold">
+            Workspace
+          </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {navigationItems.map((item) => (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton
                     asChild
+                    className="h-11 gap-3 px-3 rounded-xl font-medium data-[active=true]:font-semibold"
                     tooltip={item.title}
                     isActive={isActive(item.url)}
                   >
-                    <Link href={item.url}>
-                      <item.icon className="size-4 shrink-0" />
+                    <Link
+                      aria-label={item.title}
+                      aria-current={isActive(item.url) ? "page" : undefined}
+                      href={item.url}
+                      onClick={() => setOpenMobile(false)}
+                    >
+                      <item.icon className="!size-[18px] shrink-0" />
                       <span>{item.title}</span>
                     </Link>
                   </SidebarMenuButton>
@@ -148,7 +161,7 @@ export const AppSidebar = () => {
         </SidebarGroup>
       </SidebarContent>
 
-      <SidebarFooter>
+      <SidebarFooter className="border-t py-4 group-data-[state=expanded]:px-4">
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>
@@ -177,12 +190,13 @@ export const AppSidebar = () => {
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 side="top"
-                className="w-[--radix-popper-anchor-width]"
+                className="min-w-48 w-(--radix-popper-anchor-width)"
               >
                 <DropdownMenuLabel>My Account</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild>
                   <Link
+                    onClick={() => setOpenMobile(false)}
                     href="/dashboard/settings"
                     className="w-full cursor-pointer"
                   >

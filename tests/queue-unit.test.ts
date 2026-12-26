@@ -87,6 +87,7 @@ test("index and review handlers resolve dependencies only for their stage", asyn
     generate: vi.fn(async () => "legacy text"),
     generateBrief: vi.fn(async () => ({
       markdown: "legacy text",
+      findings: [],
       coverage: {
         version: 1,
         mode: "legacy",
@@ -123,6 +124,7 @@ test("index and review handlers resolve dependencies only for their stage", asyn
     ["legacy context"],
     null,
     false,
+    expect.objectContaining({ generation: expect.any(Function) }),
   );
   expect(api.model).toHaveBeenCalledTimes(10);
 });

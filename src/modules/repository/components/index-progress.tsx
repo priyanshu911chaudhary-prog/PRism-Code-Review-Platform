@@ -1,0 +1,109 @@
+"use client";
+
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Clock3, RotateCw } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { retryIndexing, type repositoryReviewReadiness } from "../actions";
+
+type Status = Awaited<ReturnType<typeof repositoryReviewReadiness>>[number];
+
+export function IndexProgress({ status }: { status: Status }) {
+  const client = useQueryClient();
+  const retry = useMutation({
+    mutationFn: (version: string) =>
+      retryIndexing({
+        id: status.repositoryId,
+        generation: status.generation,
+        version,
+      }),
+    onSuccess: ({ queued }) => {
+      if (queued) toast.success("Indexing queued");
+      else toast.info("Index status changed. Refreshing the repository.");
+    },
+    onError: () => toast.error("Could not queue indexing. Please try again."),
+    onSettled: () =>
+      client.invalidateQueries({ queryKey: ["repository-review-readiness"] }),
+  });
+  const { retryVersion, indexNotice, progress, scheduledAt } = status;
+  if (indexNotice)
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+        <p className="flex-[1_1_16rem]">{indexNotice}</p>
+        {retryVersion && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={retry.isPending}
+            onClick={() => retry.mutate(retryVersion)}
+          >
+            {retry.isPending ? <Spinner /> : <RotateCw />}
+            {retry.isPending ? "Queuing…" : "Retry indexing"}
+          </Button>
+        )}
+      </div>
+    );
+  if (!status.pending) return null;
+  if (scheduledAt)
+    return (
+      <p
+        role="status"
+        className="flex items-center gap-2 text-sm text-muted-foreground"
+      >
+        <Clock3 className="size-4 shrink-0" />
+        Next indexing attempt after {new Date(scheduledAt).toLocaleString()}.
+      </p>
+    );
+  if (!progress)
+    return (
+      <p
+        role="status"
+        className="flex items-center gap-2 text-sm text-muted-foreground"
+      >
+        <Spinner />
+        Queued for indexing
+      </p>
+    );
+  const { processed, total, chunks } = progress;
+  const percent = total ? Math.floor((100 * processed) / total) : null;
+  return (
+    <div className="rounded-xl bg-muted/60 p-3 text-sm">
+      <div
+        role="status"
+        className="flex flex-wrap items-center justify-between gap-2"
+      >
+        <span className="flex items-center gap-2 font-medium">
+          <Spinner className="text-primary" />
+          {processed === total
+            ? "Verifying index"
+            : total === null && !processed && !chunks
+              ? "Scanning repository"
+              : "Processing files"}
+        </span>
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {processed.toLocaleString()}
+          {total !== null && " of " + total.toLocaleString()} files processed ·{" "}
+          {chunks.toLocaleString()} chunks saved
+        </span>
+      </div>
+      {percent !== null && (
+        <div className="mt-2 flex items-center gap-3">
+          <div
+            role="progressbar"
+            aria-label="Files processed"
+            aria-valuenow={percent}
+            className="h-1.5 flex-1 overflow-hidden rounded-full bg-primary/15"
+          >
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-primary to-cyan-500 motion-safe:transition-[width]"
+              style={{ width: percent + "%" }}
+            />
+          </div>
+          <span className="text-xs font-medium tabular-nums">{percent}%</span>
+        </div>
+      )}
+    </div>
+  );
+}

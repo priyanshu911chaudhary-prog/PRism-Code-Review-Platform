@@ -1,82 +1,15 @@
-import React from "react";
-
-export function LogoSymbol({ className, ...props }: React.SVGProps<SVGSVGElement>) {
+import type { SVGProps } from "react";
+export function LogoSymbol(props: SVGProps<SVGSVGElement>) {
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="24 12 208 232"
-      className={className}
-      {...props}
-    >
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" {...props}>
       <path
-        d="M 128,24 L 218,76 L 218,180 L 128,232 L 38,180 L 38,76 Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="24"
-        strokeLinejoin="round"
+        fill="#6653ed"
+        fillRule="evenodd"
+        d="M11 21 45 3 89 25 89 57 51 78 33 68 33 94 11 82Z M33 33 55 44 33 56Z"
       />
-      <path
-        d="M 90,106 L 38,76 M 166,106 L 218,76 M 128,172 L 128,232"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="24"
-        strokeLinecap="round"
-      />
-      <circle
-        cx="128"
-        cy="128"
-        r="32"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="24"
-      />
-    </svg>
-  );
-}
-
-export function LogoHorizontal({ className, ...props }: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 800 256"
-      className={className}
-      {...props}
-    >
-      <g transform="translate(0, 0)">
-        <path
-          d="M 128,24 L 218,76 L 218,180 L 128,232 L 38,180 L 38,76 Z"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="24"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M 90,106 L 38,76 M 166,106 L 218,76 M 128,172 L 128,232"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="24"
-          strokeLinecap="round"
-        />
-        <circle
-          cx="128"
-          cy="128"
-          r="32"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="24"
-        />
-      </g>
-      <text
-        x="280"
-        y="168"
-        fontFamily="system-ui, -apple-system, sans-serif"
-        fontSize="144"
-        fontWeight="700"
-        letterSpacing="-0.02em"
-        fill="currentColor"
-      >
-        PRism
-      </text>
+      <path fill="#9771ff" d="m11 21 34-18 44 22-34 19Z" />
+      <path fill="#3828ac" d="M55 44V66L33 56Z" />
+      <path fill="#23c7de" d="m55 44 34-19v32L51 78 33 68 67 49V38Z" />
     </svg>
   );
 }

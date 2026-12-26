@@ -6,7 +6,9 @@ import { useQuery } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SpotlightCard } from "@/components/ui/spotlight-card";
+import { GitPullRequest, RefreshCw } from "lucide-react";
+import { CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/PageHeader";
 import { listReviews, listReviewSkips } from "@/modules/review/actions";
 import { RequestReviewForm } from "@/modules/review/components/request-review-form";
@@ -44,38 +46,44 @@ export default function ReviewPage() {
         description="Follow review progress and open published feedback."
       />
       <RequestReviewForm />
-      <div className="flex flex-wrap gap-2" aria-label="Repository connection">
-        {["All", "Connected", "Disconnected"].map((label) => (
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          className="flex flex-wrap gap-2"
+          aria-label="Repository connection"
+        >
+          {["All", "Connected", "Disconnected"].map((label) => (
+            <Button
+              key={label}
+              size="sm"
+              variant={connection === label ? "default" : "outline"}
+              aria-pressed={connection === label}
+              onClick={() => {
+                setConnection(label);
+                setAfter(undefined);
+              }}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2">
           <Button
-            key={label}
-            size="sm"
-            variant={connection === label ? "default" : "outline"}
-            aria-pressed={connection === label}
+            variant="outline"
+            disabled={isFetching || skips.isFetching}
             onClick={() => {
-              setConnection(label);
-              setAfter(undefined);
+              void refetch();
+              void skips.refetch();
             }}
           >
-            {label}
+            <RefreshCw />
+            Refresh
           </Button>
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="outline"
-          disabled={isFetching || skips.isFetching}
-          onClick={() => {
-            void refetch();
-            void skips.refetch();
-          }}
-        >
-          Refresh
-        </Button>
-        {after && (
-          <Button variant="ghost" onClick={() => setAfter(undefined)}>
-            Latest reviews
-          </Button>
-        )}
+          {after && (
+            <Button variant="ghost" onClick={() => setAfter(undefined)}>
+              Latest reviews
+            </Button>
+          )}
+        </div>
       </div>
       {skips.isError && (
         <p role="alert">
@@ -87,7 +95,7 @@ export default function ReviewPage() {
           <h2 id="skipped-heading" className="text-lg font-semibold">
             Recently skipped
           </h2>
-          <ul className="divide-y rounded-md border">
+          <ul className="divide-y rounded-xl border bg-card [overflow-wrap:anywhere]">
             {skips.data.map((skip) => (
               <li
                 key={skip.id}
@@ -128,7 +136,7 @@ export default function ReviewPage() {
         <p role="alert">Reviews could not be loaded. Refresh to try again.</p>
       )}
       {data?.reviews.length === 0 && (
-        <p>
+        <p className="text-sm text-muted-foreground rounded-xl border border-dashed bg-card py-10 px-5 text-center">
           {after
             ? "No older reviews are available."
             : connection !== "All"
@@ -136,11 +144,15 @@ export default function ReviewPage() {
               : "No reviews recorded yet. Open a pull request or push a new commit to an open pull request in a connected repository."}
         </p>
       )}
-      <div className="grid gap-4">
+      <div className="grid grid-cols-1 gap-4">
         {data?.reviews.map((review) => (
-          <Card key={review.id}>
-            <CardHeader>
+          <SpotlightCard
+            className="gap-3 [overflow-wrap:anywhere]"
+            key={review.id}
+          >
+            <CardHeader className="gap-2">
               <div className="flex flex-wrap items-center gap-2">
+                <GitPullRequest className="size-4 text-primary" />
                 <span className="text-sm text-muted-foreground">
                   {review.repository.disconnectedAt && (
                     <Badge variant="outline">Disconnected</Badge>
@@ -154,13 +166,18 @@ export default function ReviewPage() {
                 >
                   {reviewStatusLabel(review.status, review.privateReview)}
                 </Badge>
+                {review.pipeline && (
+                  <Badge variant="outline">
+                    {review.pipeline === "graph" ? "Graph" : "Legacy"}
+                  </Badge>
+                )}
                 {review.privateReview && (
                   <Badge variant="outline">Private pre-review</Badge>
                 )}
               </div>
-              <CardTitle>
+              <CardTitle className="text-lg">
                 <Link
-                  className="hover:underline"
+                  className="hover:text-primary hover:underline"
                   href={`/dashboard/reviews/${review.id}`}
                 >
                   {review.prTitle}
@@ -168,14 +185,16 @@ export default function ReviewPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="flex flex-wrap items-center gap-3 text-sm">
-              <code>{review.headSha}</code>
+              <code className="bg-muted px-2 py-1 rounded-md text-xs">
+                {review.headSha}
+              </code>
               <span className="text-muted-foreground">
                 Updated{" "}
                 {formatDistanceToNow(review.updatedAt, { addSuffix: true })}
               </span>
               {review.githubPostUrl ? (
                 <a
-                  className="underline"
+                  className="font-medium sm:ml-auto text-primary hover:underline"
                   href={review.githubPostUrl}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -185,7 +204,7 @@ export default function ReviewPage() {
               ) : (
                 review.prUrl && (
                   <a
-                    className="underline"
+                    className="font-medium sm:ml-auto text-primary hover:underline"
                     href={review.prUrl}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -195,7 +214,7 @@ export default function ReviewPage() {
                 )
               )}
             </CardContent>
-          </Card>
+          </SpotlightCard>
         ))}
       </div>
       {data?.next && (

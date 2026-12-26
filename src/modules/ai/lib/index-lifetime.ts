@@ -49,6 +49,36 @@ export async function readyContext(
     throw error;
   }
 }
+// Count the eligible files once per commit without a second GitHub traversal.
+// Keep unusually large or slow trees streaming with count-only progress.
+async function* measuredEntries(
+  db: PrismaClient,
+  snapshot: IndexSnapshot,
+  source: Source,
+  cap: number,
+) {
+  const buffered: FileEntry[] = [];
+  const deadline = Date.now() + 15000;
+  let counting = snapshot.totalFiles == null;
+  for await (const entry of source.entries()) {
+    if (!eligible(entry, cap)) continue;
+    if (counting && (buffered.length >= 50000 || Date.now() >= deadline)) {
+      counting = false;
+      yield* buffered;
+      buffered.length = 0;
+    }
+    if (counting) buffered.push(entry);
+    else yield entry;
+  }
+  if (counting) {
+    await db.indexSnapshot.update({
+      where: { id: snapshot.id },
+      data: { totalFiles: buffered.length },
+    });
+    yield* buffered;
+  }
+}
+
 // Caller holds the connection row lock. Batch checkpoints commit independently of promotion.
 export async function buildSnapshot(
   db: PrismaClient,
@@ -76,8 +106,7 @@ export async function buildSnapshot(
     data: { repositoryId, sha: source.sha },
   });
   const started = Date.now();
-  for await (const e of source.entries()) {
-    if (!eligible(e, cap)) continue;
+  for await (const e of measuredEntries(db, build, source, cap)) {
     const key = { snapshotId: build.id, path: e.path },
       where = { snapshotId_path: key };
     const checkpoint = await db.indexFile.findUnique({ where });
