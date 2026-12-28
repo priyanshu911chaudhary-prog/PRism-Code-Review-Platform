@@ -1,4 +1,7 @@
 "use client";
+import { FolderGit2 as HeaderIcon } from "lucide-react";
+import { HoldButton } from "@/components/ui/commit-controls";
+import { readResult, RateLimitError } from "@/lib/action-result";
 
 import { useMemo } from "react";
 import { useQueries } from "@tanstack/react-query";
@@ -50,6 +53,9 @@ const RepositoryPage = () => {
     data,
     isLoading,
     isError,
+    error,
+    refetch,
+    isFetchNextPageError,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -69,7 +75,12 @@ const RepositoryPage = () => {
   useEffect(() => {
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting && hasNextPage && !isFetchingNextPage) {
+        if (
+          !isError &&
+          entries[0].isIntersecting &&
+          hasNextPage &&
+          !isFetchingNextPage
+        ) {
           fetchNextPage();
         }
       },
@@ -89,7 +100,7 @@ const RepositoryPage = () => {
         observer.unobserve(currentTarget);
       }
     };
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [isError, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const allRepositories = useMemo(
     () => data?.pages.flatMap((page) => page) || [],
@@ -138,15 +149,23 @@ const RepositoryPage = () => {
         const ids = readinessIds.slice(index * 50, (index + 1) * 50);
         return {
           queryKey: ["repository-review-readiness", ids],
-          queryFn: () => repositoryReviewReadiness(ids),
+          queryFn: async () => readResult(await repositoryReviewReadiness(ids)),
           refetchInterval: (query: {
             state: {
-              data?: Awaited<ReturnType<typeof repositoryReviewReadiness>>;
+              error: Error | null;
+              data?: Extract<
+                Awaited<ReturnType<typeof repositoryReviewReadiness>>,
+                unknown[]
+              >;
             };
           }) =>
-            query.state.data?.some((repo) => repo.pending && !repo.scheduledAt)
-              ? 5000
-              : 30000,
+            query.state.error instanceof RateLimitError
+              ? query.state.error.retryAfterSeconds * 1000 + 250
+              : query.state.data?.some(
+                    (repo) => repo.pending && !repo.scheduledAt,
+                  )
+                ? 5000
+                : 30000,
           refetchIntervalInBackground: false,
         };
       },
@@ -177,6 +196,7 @@ const RepositoryPage = () => {
   return (
     <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto">
       <PageHeader
+        icon={<HeaderIcon />}
         title="Repositories"
         description="Disconnecting frees a slot. Past reviews and usage stay on your account."
       />
@@ -234,8 +254,22 @@ const RepositoryPage = () => {
         {isError && (
           <ErrorState
             title="Error Loading Repositories"
-            message="Failed to load repositories. Please try again."
-          />
+            message={
+              error instanceof RateLimitError
+                ? error.message
+                : "Failed to load repositories. Please try again."
+            }
+          >
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                void (isFetchNextPageError ? fetchNextPage() : refetch())
+              }
+            >
+              Try again
+            </Button>
+          </ErrorState>
         )}
         {!isLoading && !isError && filteredRepositories.length === 0 && (
           <Empty className="my-8">
@@ -270,7 +304,10 @@ const RepositoryPage = () => {
                     </CardTitle>
 
                     {repo.language && (
-                      <Badge variant="outline" className="bg-secondary/20">
+                      <Badge
+                        variant="outline"
+                        className="bg-secondary text-primary-text"
+                      >
                         {repo.language}
                       </Badge>
                     )}
@@ -353,20 +390,18 @@ const RepositoryPage = () => {
                     </a>
                   </Button>
 
-                  <Button
-                    onClick={() => handleConnect(repo)}
-                    disabled={localConnectingId === repo.id || repo.isConnected}
-                    variant={repo.isConnected ? "secondary" : "default"}
-                    className="w-[100px]"
-                  >
-                    {localConnectingId === repo.id
-                      ? "Connecting..."
-                      : repo.isConnected
-                        ? "Connected"
-                        : repo.previouslyConnected
-                          ? "Reconnect"
-                          : "Connect"}
-                  </Button>
+                  {repo.isConnected ? (
+                    <Button disabled variant="secondary">
+                      Connected
+                    </Button>
+                  ) : (
+                    <HoldButton
+                      label={repo.previouslyConnected ? "reconnect" : "connect"}
+                      onConfirm={() => handleConnect(repo)}
+                      busy={localConnectingId === repo.id}
+                      disabled={localConnectingId !== null}
+                    />
+                  )}
                 </div>
               </div>
             </CardHeader>

@@ -1,4 +1,5 @@
 "use server";
+import { rateLimit } from "@/lib/rate-limit";
 import prisma from "@/lib/db";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
@@ -26,6 +27,8 @@ export const fetchRepositories = async (page: number, perPage: number) => {
     if (!session?.user) {
       throw new Error("Unauthorized");
     }
+    const limited = rateLimit(session.user.id, "discovery");
+    if (limited) return limited;
     const repos = await getRepositories(page, perPage, session.user.id);
 
     const dbRepos = await prisma.repository.findMany({
@@ -66,6 +69,8 @@ export const connectRepository = async (
   }
 
   try {
+    const limited = rateLimit(session.user.id, "connect");
+    if (limited) return limited;
     const client = new Octokit({ auth: await getGithubToken() });
     await connect(prisma, session.user.id, owner, repo, githubId, {
       repository: async (owner, repo) =>
@@ -103,6 +108,8 @@ export async function repositoryReviewReadiness(input: unknown) {
     .array(z.string().regex(/^[1-9]\d{0,18}$/))
     .max(50)
     .parse(input);
+  const limited = rateLimit(session.user.id, "readiness");
+  if (limited) return limited;
   const repositories = await prisma.repository.findMany({
     where: {
       userId: session.user.id,
@@ -207,6 +214,13 @@ export async function retryIndexing(input: unknown) {
       version: z.iso.datetime(),
     })
     .parse(input);
+  const owned = await prisma.repository.findFirst({
+    where: { id, userId: session.user.id, generation, disconnectedAt: null },
+    select: { id: true },
+  });
+  if (!owned) return { queued: false };
+  const limited = rateLimit(session.user.id, "retry", owned.id);
+  if (limited) return limited;
   const queued = await retryFailedIndex(
     prisma,
     session.user.id,
@@ -228,10 +242,12 @@ export async function updateReviewControl(input: unknown) {
       enabled: z.boolean(),
     })
     .parse(input);
+  const limited = rateLimit(session.user.id, "controls");
+  if (limited) return limited;
   const result = await prisma.repository.updateMany({
     where: { id, generation, userId: session.user.id, disconnectedAt: null },
     data: { [control]: enabled },
   });
   if (!result.count) throw Error("Repository not found");
-  return { success: true };
+  return { success: true as const };
 }

@@ -3,6 +3,7 @@ import { z } from "zod";
 const required = z.string().trim().min(1);
 const httpUrl = z.url({ protocol: /^https?$/ });
 const schema = z.object({
+  RATE_LIMIT_MODE: z.enum(["local", "off"]).default("local"),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   NEXT_PUBLIC_APP_BASE_URL: httpUrl,
   NEXT_PUBLIC_DEMO_MODE: z.enum(["true", "false"]).default("false"),

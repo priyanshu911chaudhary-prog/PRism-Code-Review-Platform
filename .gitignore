@@ -45,8 +45,18 @@ next-env.d.ts
 
 workflow.md
 /src/generated/prisma
+/src/__fixtures__/polar/
 AUTH_ARCHITECTURE.md
 /docs/*
+!/docs/README.md
+!/docs/v1-limits.md
+!/docs/release-checks.md
+!/docs/images/
+/docs/images/*
+!/docs/images/*.png
+!/docs/media/
+/docs/media/*
+!/docs/media/PRism-showcase.mp4
 !/docs/migrations.md
 !/docs/queue.md
 !/docs/security-audit.md

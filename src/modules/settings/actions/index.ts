@@ -1,4 +1,5 @@
 "use server";
+import { rateLimit } from "@/lib/rate-limit";
 
 import {
   repositoryId as idSchema,
@@ -21,6 +22,8 @@ export async function getUserProfile() {
     if (!session?.user) {
       throw new Error("Unauthorized");
     }
+    const limited = rateLimit(session.user.id, "settingsRead");
+    if (limited) return limited;
     const user = await prisma.user.findUnique({
       where: {
         id: session.user.id,
@@ -48,11 +51,14 @@ export async function updateUserProfile(data: unknown) {
     if (!session?.user) {
       throw new Error("Unauthorized");
     }
+    const patch = profilePatch.parse(data);
+    const limited = rateLimit(session.user.id, "profile");
+    if (limited) return limited;
     const updatedUser = await prisma.user.update({
       where: {
         id: session.user.id,
       },
-      data: profilePatch.parse(data),
+      data: patch,
       select: {
         id: true,
         name: true,
@@ -79,6 +85,8 @@ export async function getConnectedRepositories() {
     if (!session?.user) {
       throw new Error("Unauthorized");
     }
+    const limited = rateLimit(session.user.id, "settingsRead");
+    if (limited) return limited;
     const repositories = await prisma.repository.findMany({
       where: { disconnectedAt: null, userId: session.user.id },
       select: {
@@ -118,6 +126,8 @@ export async function disconnectRepository(
     if (!session?.user) {
       throw new Error("Unauthorized");
     }
+    const limited = rateLimit(session.user.id, "disconnect");
+    if (limited) return limited;
     await disconnect(
       prisma,
       session.user.id,
@@ -145,6 +155,8 @@ export async function disconnectAllRepositories() {
     if (!session?.user) {
       throw new Error("Unauthorized");
     }
+    const limited = rateLimit(session.user.id, "disconnect");
+    if (limited) return limited;
     const { failed } = await disconnectBatch(
       prisma,
       session.user.id,

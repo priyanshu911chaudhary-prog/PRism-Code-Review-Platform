@@ -1,4 +1,5 @@
 "use client";
+import { SlidersHorizontal as HeaderIcon } from "lucide-react";
 
 import { ProfilePage } from "@/modules/settings/components/ProfileForm";
 import { RepositoryList } from "@/modules/settings/components/RepositoryList";
@@ -9,6 +10,7 @@ const SettingPage = () => {
   return (
     <div className="flex flex-col gap-6 w-full max-w-5xl mx-auto">
       <PageHeader
+        icon={<HeaderIcon />}
         title="Settings"
         description="Manage your account settings and connected services"
       />

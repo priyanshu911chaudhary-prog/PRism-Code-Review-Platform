@@ -7,8 +7,8 @@ const devOrigin =
 const devHostname = devOrigin?.hostname;
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
+  partialPrefetching: true,
   ...(process.env.PRISM_STANDALONE === "true" && { output: "standalone" }),
   reactCompiler: true,
   images: {

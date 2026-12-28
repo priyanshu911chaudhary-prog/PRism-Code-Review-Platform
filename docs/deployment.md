@@ -14,6 +14,29 @@ Build both images from one release commit with the web origin set at build time.
 
 For first launch, follow the package README’s steps to configure `compose.env` and `runtime.env`, point the apex DNS record at the host, apply migrations, and start the services. Verify GitHub OAuth callback, signed GitHub webhook delivery, Polar webhook, SMTP delivery, worker health, indexing, and both public and private review flows. Preserve the previous images and a tested database backup for recovery.
 
+## Single-process rate limiting
+
+`RATE_LIMIT_MODE=local` is the default. The Next.js web process maintains up to 8,192 short-lived token buckets in memory. Each bucket starts full, refills continuously and disappears after it refills and the next cleanup runs. At capacity, requests needing a new bucket receive a retry delay. Existing buckets keep their limits. Set `RATE_LIMIT_MODE=off` and restart the web process to disable these action limits.
+
+The [policies](../src/lib/rate-limit.ts) use the signed-in account ID. The burst column is the number available immediately after an idle period. The refill column shows the sustained rate. The same policies apply to Free and Pro.
+
+| Action                                                                                           |                  Refill per minute |                              Burst |
+| ------------------------------------------------------------------------------------------------ | ---------------------------------: | ---------------------------------: |
+| Dashboard activity                                                                               |                                 30 |                                  8 |
+| GitHub repository list                                                                           |                                 30 |                                 10 |
+| Review history, detail, skips, request options, readiness, settings reads and subscription reads |                      120 per group |                                 30 |
+| Manual and private review requests combined                                                      |                                  6 |                                  3 |
+| Connect repository                                                                               |                                  5 |                                  3 |
+| Retry indexing                                                                                   | 6 per account and 2 per repository | 3 per account and 1 per repository |
+| Profile edits and repository review controls                                                     |                            15 each |                                  5 |
+| Disconnect one or all repositories combined                                                      |                                  5 |                                  2 |
+| Subscription refresh                                                                             |                                 10 |                                  3 |
+| Cancel subscription                                                                              |                                  3 |                                  2 |
+
+A limited Server Action returns `status: "rate-limited"` and `retryAfterSeconds`. Rejected review requests do not call GitHub or reserve credits. Accepted attempts spend a request token even if the provider later fails. PostgreSQL retains subscription allowances across restarts. Better Auth handles sign-in separately. Signed GitHub and Polar deliveries and worker retries do not spend these tokens.
+
+Counters reset on restart and are independent across processes. This design assumes one web process. It does not limit all HTTP traffic or protect the edge against a flood. Revisit enforcement before scaling out.
+
 ## Production services and growth path
 
 | Service             | Production configuration                                                                                                                                                                                        |

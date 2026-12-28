@@ -1,4 +1,5 @@
 "use server";
+import { rateLimit, type Throttled } from "@/lib/rate-limit";
 import { auth } from "@/lib/auth";
 import { getRemainingLimits } from "@/modules/payment/lib/subscription";
 import { headers } from "next/headers";
@@ -20,7 +21,9 @@ export interface SubscriptionData {
   limits: Awaited<ReturnType<typeof getRemainingLimits>> | null;
 }
 
-export async function getSubscriptionData(): Promise<SubscriptionData> {
+export async function getSubscriptionData(): Promise<
+  SubscriptionData | Throttled
+> {
   const session = await auth.api.getSession({
     headers: await headers(),
   });
@@ -29,6 +32,8 @@ export async function getSubscriptionData(): Promise<SubscriptionData> {
     return { user: null, limits: null };
   }
 
+  const limited = rateLimit(session.user.id, "subscriptionRead");
+  if (limited) return limited;
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
   });
@@ -80,6 +85,8 @@ export async function syncSubscriptionStatus() {
   }
 
   try {
+    const limited = rateLimit(session.user.id, "sync");
+    if (limited) return { ...limited, error: limited.message };
     // Fetch subscriptions from Polar
     const observedAt = new Date();
     const result = await polarClient.subscriptions.list({
@@ -133,6 +140,8 @@ export async function cancelSubscription() {
   }
 
   try {
+    const limited = rateLimit(session.user.id, "cancel");
+    if (limited) return { ...limited, error: limited.message };
     const current = await polarClient.subscriptions.get({
       id: user.polarSubscriptionId,
     });

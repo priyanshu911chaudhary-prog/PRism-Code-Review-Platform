@@ -1,4 +1,7 @@
 "use client";
+import { WalletCards as HeaderIcon } from "lucide-react";
+import { SlideCommit } from "@/components/ui/commit-controls";
+import { readResult, RateLimitError } from "@/lib/action-result";
 
 import { authClient } from "@/lib/authClient";
 import { useRouter } from "next/navigation";
@@ -23,7 +26,6 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -33,14 +35,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  CheckCircle2,
-  XCircle,
-  Sparkles,
-  CreditCard,
-  RefreshCw,
-  Zap,
-} from "lucide-react";
+import { CheckCircle2, XCircle, Sparkles, RefreshCw } from "lucide-react";
 import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { PageHeader } from "@/components/PageHeader";
 import { ErrorState } from "@/components/ErrorState";
@@ -65,6 +60,7 @@ export default function SubscriptionPage() {
   const { checkout, customer } = authClient;
   const router = useRouter();
 
+  const [downgradeOpen, setDowngradeOpen] = useState(false);
   const [visible, setVisible] = useState(5);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [portalLoading, setPortalLoading] = useState(false);
@@ -73,7 +69,7 @@ export default function SubscriptionPage() {
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["subscription-data"],
-    queryFn: getSubscriptionData,
+    queryFn: async () => readResult(await getSubscriptionData()),
     refetchOnWindowFocus: true,
   });
 
@@ -99,9 +95,11 @@ export default function SubscriptionPage() {
   const handleUpgrade = async () => {
     setCheckoutLoading(true);
     try {
-      await checkout({
+      const result = await checkout({
         slug: "PRism",
       });
+      if (result.error)
+        toast.error(result.error.message || "Failed to start checkout");
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to start checkout",
@@ -114,7 +112,9 @@ export default function SubscriptionPage() {
   const handleManage = async () => {
     setPortalLoading(true);
     try {
-      await customer.portal();
+      const result = await customer.portal();
+      if (result.error)
+        toast.error(result.error.message || "Failed to open portal");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to open portal");
     } finally {
@@ -127,6 +127,7 @@ export default function SubscriptionPage() {
     try {
       const result = await cancelSubscription();
       if (result.success) {
+        setDowngradeOpen(false);
         toast.success(result.message || "Successfully downgraded to Free plan");
         refetch();
       } else {
@@ -176,7 +177,11 @@ export default function SubscriptionPage() {
       <div className="flex items-center justify-center min-h-[60vh]">
         <ErrorState
           title="Something went wrong"
-          message="We couldn't load your subscription data. Please try again later."
+          message={
+            error instanceof RateLimitError
+              ? error.message
+              : "We couldn't load your subscription data. Please try again later."
+          }
         >
           <Button variant="outline" size="sm" onClick={() => refetch()}>
             <RefreshCw className="mr-2 size-4" />
@@ -219,40 +224,33 @@ export default function SubscriptionPage() {
   return (
     <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto">
       {/* Header Area */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="flex flex-col gap-4">
         <PageHeader
+          icon={<HeaderIcon />}
           title="Subscription"
           description="Manage your billing plan, usage, and preferences."
-        />
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleSync}
-            disabled={syncLoading || isLoading}
-          >
-            <RefreshCw
-              className={`mr-2 size-4 ${syncLoading ? "animate-spin" : ""}`}
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <SlideCommit
+              label="sync status"
+              onConfirm={handleSync}
+              busy={syncLoading}
+              disabled={isLoading}
             />
-            {syncLoading ? "Syncing..." : "Sync Status"}
-          </Button>
-          {isActive && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleManage}
-              disabled={portalLoading}
-            >
-              <CreditCard className="mr-2 size-4" />
-              {portalLoading ? "Loading..." : "Manage Billing"}
-            </Button>
-          )}
-        </div>
+            {isActive && (
+              <SlideCommit
+                label="manage billing"
+                onConfirm={handleManage}
+                busy={portalLoading}
+              />
+            )}
+          </div>
+        </PageHeader>
       </div>
 
       {/* Current Usage Overview */}
       <div className="grid md:grid-cols-2 gap-6">
-        <SpotlightCard className="bg-gradient-to-br from-secondary to-card">
+        <SpotlightCard className="bg-secondary/40">
           <CardHeader className="pb-3">
             <CardTitle className="text-lg flex items-center gap-2">
               Current Plan
@@ -403,7 +401,7 @@ export default function SubscriptionPage() {
                 {PLAN_FEATURES.free.map((feature, i) => (
                   <li key={i} className="flex items-center gap-3 text-sm">
                     {feature.included ? (
-                      <CheckCircle2 className="size-4 text-primary" />
+                      <CheckCircle2 className="size-4 text-primary-text" />
                     ) : (
                       <XCircle className="size-4 text-muted-foreground opacity-50" />
                     )}
@@ -426,7 +424,10 @@ export default function SubscriptionPage() {
                   Current Plan
                 </Button>
               ) : (
-                <AlertDialog>
+                <AlertDialog
+                  open={downgradeOpen}
+                  onOpenChange={setDowngradeOpen}
+                >
                   <AlertDialogTrigger asChild>
                     <Button
                       className="w-full"
@@ -449,12 +450,12 @@ export default function SubscriptionPage() {
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                       <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction
-                        onClick={handleDowngrade}
-                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                      >
-                        Confirm Downgrade
-                      </AlertDialogAction>
+                      <SlideCommit
+                        label="downgrade"
+                        danger
+                        onConfirm={handleDowngrade}
+                        busy={downgradeLoading}
+                      />
                     </AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>
@@ -464,11 +465,11 @@ export default function SubscriptionPage() {
 
           {/* Pro Plan */}
           <Card
-            className={`relative flex flex-col ${isPro ? "border-primary shadow-md ring-1 ring-primary/50" : "bg-gradient-to-br from-card to-primary/5"}`}
+            className={`relative flex flex-col ${isPro ? "border-primary shadow-md ring-1 ring-primary/50" : "bg-card"}`}
           >
             {!isPro && (
               <div className="absolute top-5 right-4">
-                <Badge className="bg-gradient-to-r from-[#5942d6] to-[#7035c9] text-white border-0 shadow-lg px-3 py-1">
+                <Badge className="bg-primary text-primary-foreground border-0 px-3 py-1">
                   <Sparkles className="size-3 mr-1" />
                   Recommended
                 </Badge>
@@ -490,7 +491,7 @@ export default function SubscriptionPage() {
                 {PLAN_FEATURES.pro.map((feature, i) => (
                   <li key={i} className="flex items-center gap-3 text-sm">
                     {feature.included ? (
-                      <CheckCircle2 className="size-4 text-primary" />
+                      <CheckCircle2 className="size-4 text-primary-text" />
                     ) : (
                       <XCircle className="size-4 text-muted-foreground opacity-50" />
                     )}
@@ -508,24 +509,12 @@ export default function SubscriptionPage() {
               </ul>
             </CardContent>
             <CardFooter>
-              {isPro ? (
-                <Button
-                  className="w-full bg-gradient-to-r from-[#5942d6] to-[#7035c9] hover:opacity-90 text-white"
-                  onClick={handleManage}
-                  disabled={portalLoading}
-                >
-                  Manage Subscription
-                </Button>
-              ) : (
-                <Button
-                  className="w-full bg-gradient-to-r from-[#5942d6] to-[#7035c9] hover:opacity-90 text-white"
-                  onClick={handleUpgrade}
-                  disabled={checkoutLoading}
-                >
-                  {checkoutLoading ? "Preparing Checkout..." : "Upgrade to Pro"}
-                  {!checkoutLoading && <Zap className="size-4 ml-2" />}
-                </Button>
-              )}
+              <SlideCommit
+                className="w-full"
+                label={isPro ? "manage subscription" : "upgrade to Pro"}
+                onConfirm={isPro ? handleManage : handleUpgrade}
+                busy={isPro ? portalLoading : checkoutLoading}
+              />
             </CardFooter>
           </Card>
         </div>

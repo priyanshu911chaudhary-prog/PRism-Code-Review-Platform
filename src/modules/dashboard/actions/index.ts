@@ -1,4 +1,5 @@
 "use server";
+import { rateLimit } from "@/lib/rate-limit";
 import { env } from "@/env";
 import {
   fetchUserContribution,
@@ -13,6 +14,8 @@ export async function getDashboardStats() {
   try {
     const session = await auth.api.getSession({ headers: await headers() });
     if (!session) throw Error("Unauthorized");
+    const limited = rateLimit(session.user.id, "dashboard");
+    if (limited) return { ...limited, ok: false as const };
     const token = await getGithubToken();
     const client = new Octokit({ auth: token });
     const demo = env.NEXT_PUBLIC_DEMO_MODE === "true";

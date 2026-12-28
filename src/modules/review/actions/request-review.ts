@@ -1,4 +1,5 @@
 "use server";
+import { rateLimit } from "@/lib/rate-limit";
 
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -28,6 +29,8 @@ async function signedInUser() {
 
 export async function reviewRequestOptions() {
   const userId = await signedInUser();
+  const limited = rateLimit(userId, "options");
+  if (limited) return limited;
   const repositories = await prisma.repository.findMany({
     where: { userId, disconnectedAt: null },
     orderBy: [{ fullName: "asc" }, { id: "asc" }],
@@ -48,6 +51,8 @@ export async function requestReview(input: unknown) {
   });
   if (!repo) return { status: "missing" } as const;
 
+  const limited = rateLimit(userId, "review");
+  if (limited) return limited;
   let pull;
   try {
     const token = await githubCredential(prisma, userId);

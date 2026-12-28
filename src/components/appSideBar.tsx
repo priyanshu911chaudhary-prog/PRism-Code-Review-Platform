@@ -11,11 +11,8 @@ import {
   ChevronUp,
   User,
   LogOut,
-  Sun,
-  Moon,
-  Laptop,
 } from "lucide-react";
-import { useTheme } from "next-themes";
+
 import { authClient } from "@/lib/authClient";
 
 import { LogoSymbol } from "@/components/Logo";
@@ -40,18 +37,14 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuPortal,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
 export const AppSidebar = () => {
   const { useSession } = authClient;
   const { data: session } = useSession();
-  const { setTheme } = useTheme();
+
   const pathName = usePathname();
   const router = useRouter();
   const { setOpenMobile } = useSidebar();
@@ -204,29 +197,6 @@ export const AppSidebar = () => {
                     <span>Profile</span>
                   </Link>
                 </DropdownMenuItem>
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <Sun className="mr-2 size-4 dark:hidden" />
-                    <Moon className="hidden mr-2 size-4 dark:block" />
-                    <span>Theme</span>
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuPortal>
-                    <DropdownMenuSubContent>
-                      <DropdownMenuItem onClick={() => setTheme("light")}>
-                        <Sun className="mr-2 size-4" />
-                        <span>Light</span>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => setTheme("dark")}>
-                        <Moon className="mr-2 size-4" />
-                        <span>Dark</span>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => setTheme("system")}>
-                        <Laptop className="mr-2 size-4" />
-                        <span>System</span>
-                      </DropdownMenuItem>
-                    </DropdownMenuSubContent>
-                  </DropdownMenuPortal>
-                </DropdownMenuSub>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={handleLogout}

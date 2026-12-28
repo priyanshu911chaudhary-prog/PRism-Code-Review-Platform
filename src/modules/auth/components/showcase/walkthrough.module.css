@@ -1,0 +1,229 @@
+.toolbar,
+.toolbar button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.toolbar button {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 24px;
+  padding: 8px 12px;
+  color: var(--link);
+  font-size: 14px;
+}
+.toolbar button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.flow[data-detailed="false"] p {
+  display: none;
+}
+.flow[data-detailed="false"] .service,
+.flow[data-detailed="false"] .pair > div {
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+}
+.flow[data-detailed="false"] .connector[data-kind] {
+  height: 22px;
+}
+.flow {
+  --wire: color-mix(in srgb, var(--link) 72%, var(--line));
+  --space: clamp(12px, 2vw, 26px);
+  padding: clamp(14px, 3.4vw, 44px) clamp(14px, 6vw, 94px);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background:
+    radial-gradient(
+        color-mix(in srgb, var(--link) 15%, transparent) 1px,
+        transparent 1px
+      )
+      center/16px 16px,
+    var(--canvas);
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space);
+}
+.pair > div,
+.service,
+.worker {
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  padding: 16px 20px;
+  background: var(--paper);
+  box-shadow: 0 4px 12px #10131708;
+}
+.flow strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.flow p {
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.pair p {
+  margin-top: 8px;
+}
+.flow strong svg {
+  color: var(--link);
+  width: 21px;
+  flex: none;
+}
+.mark {
+  flex: none;
+  width: 25px;
+  height: 25px;
+  object-fit: contain;
+}
+:global(.dark) .mark:is([src*="nextjs"], [src*="pinecone"]) {
+  filter: invert(1);
+}
+.service {
+  display: grid;
+  grid-template-columns: minmax(170px, 27%) 1fr;
+  gap: 16px;
+  align-items: center;
+}
+.worker {
+  padding: var(--space);
+  border-color: color-mix(in srgb, var(--teal) 50%, var(--line));
+  background: color-mix(in srgb, var(--teal) 5%, var(--paper));
+  text-align: center;
+}
+.worker > strong {
+  justify-content: center;
+  font-size: 20px;
+}
+.worker > p {
+  max-width: 74ch;
+  margin: auto;
+  text-wrap: pretty;
+}
+.worker .pair,
+.worker .service {
+  text-align: left;
+}
+.worker strong svg {
+  color: var(--teal);
+}
+.context {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 18px auto 8px;
+}
+.context strong {
+  font-size: 15px;
+}
+.context span {
+  color: var(--teal);
+}
+.connector {
+  height: 30px;
+  position: relative;
+  color: var(--wire);
+  background: linear-gradient(currentColor, currentColor) center/2px 100%
+    no-repeat;
+}
+.connector svg {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  bottom: -5px;
+  left: 50%;
+  transform: translateX(-50%);
+  stroke-width: 3;
+}
+.connector[data-kind="join"],
+.connector[data-kind="split"] {
+  height: 40px;
+  background-size: 2px 50%;
+  background-position: center bottom;
+}
+.connector[data-kind="join"]::before,
+.connector[data-kind="split"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(25% - var(--space) / 4 - 1px) 50%;
+  border: 2px solid;
+  border-top: 0;
+  border-radius: 0 0 10px 10px;
+}
+.connector[data-kind="split"] {
+  background-position: center top;
+}
+.connector[data-kind="split"]::before {
+  transform: rotate(180deg);
+  top: 50%;
+  bottom: 0;
+}
+.connector[data-kind="split"] svg:first-child {
+  left: calc(25% - var(--space) / 4);
+}
+.connector[data-kind="split"] svg:last-child {
+  left: calc(75% + var(--space) / 4);
+}
+@media (max-width: 900px) {
+  .flow {
+    padding: 18px;
+  }
+  .pair > div,
+  .service {
+    padding: 14px;
+  }
+  .flow strong {
+    font-size: 16px;
+  }
+  .flow p {
+    font-size: 14px;
+  }
+}
+@media (max-width: 620px) {
+  .flow {
+    padding: 12px;
+  }
+  .pair,
+  .service {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .pair {
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--tint);
+    padding: 6px;
+  }
+  .pair > div {
+    padding: 12px;
+  }
+  .connector[data-kind] {
+    background-size: 2px 100%;
+    height: 24px;
+  }
+  .connector[data-kind]::before,
+  .connector[data-kind="split"] svg:first-child {
+    display: none;
+  }
+  .connector[data-kind="split"] svg:last-child {
+    left: 50%;
+  }
+  .context {
+    flex-direction: column;
+    gap: 4px;
+  }
+  .worker {
+    padding: 10px;
+  }
+  .worker > strong {
+    margin: 6px 0;
+  }
+}

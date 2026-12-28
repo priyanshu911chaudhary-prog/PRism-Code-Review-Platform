@@ -1,5 +1,7 @@
 # Local dashboard demo
 
+For a quick [visual walkthrough](docs/README.md), open **Reviews**, search for `142` and inspect the two Graph findings. Clear the search and open PR #138 for a Legacy review. Switch themes in the top right to compare the dashboard in light and dark mode.
+
 Use a disposable PostgreSQL database and Node 24. Copy `.env.example` to `.env`, set DATABASE_URL for that database, and set both NEXT_PUBLIC_DEMO_MODE=true and REVIEW_DISABLED=true before starting Next. Keep the example provider values. Do not configure real credentials, connect live webhooks or start a worker.
 
 ```sh

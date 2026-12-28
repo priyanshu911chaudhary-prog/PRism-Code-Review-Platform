@@ -1,0 +1,208 @@
+.tour {
+  width: min(1120px, 92%);
+  text-align: center;
+  margin: auto;
+  padding-block: clamp(54px, 6vw, 84px);
+  border-bottom: 1px solid var(--line);
+}
+.intro h2 {
+  font-size: clamp(34px, 3.3vw, 54px);
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+  margin: 12px 0 32px;
+  text-wrap: balance;
+}
+.choices {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: fit-content;
+  margin: 0 auto 32px;
+  padding: 5px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--ink) 4%, var(--paper));
+}
+.choices button,
+.caption button,
+.zoom button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 12px;
+  color: var(--muted);
+  font-weight: 530;
+}
+.choices button {
+  padding: 10px 16px;
+  font-size: 15px;
+  border: 1px solid transparent;
+  transition: background 0.2s;
+}
+.choices button:hover,
+.caption button:hover,
+.zoom button:hover {
+  background: var(--tint);
+  color: var(--link);
+}
+.choices button[aria-pressed="true"] {
+  color: var(--link);
+  border-color: color-mix(in srgb, var(--link) 22%, transparent);
+  background: var(--paper);
+  box-shadow: 0 2px 8px #195ac41a;
+}
+.gallery {
+  min-width: 0;
+  position: relative;
+}
+.gallery:before {
+  content: "";
+  position: absolute;
+  inset: -5% 0 10%;
+  background: radial-gradient(ellipse closest-side, #2563cf59, transparent);
+  pointer-events: none;
+}
+.gallery :global(.carousel-stage) {
+  overflow: clip;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    black 12%,
+    black 88%,
+    transparent
+  );
+}
+.gallery :global(.carousel-card) {
+  box-shadow:
+    0 0 0 1px #82b6ff5e,
+    0 10px 32px #1657b824;
+}
+.gallery :global(.carousel-slide:not([data-current])) {
+  filter: saturate(0.65);
+  cursor: pointer;
+}
+.gallery :global(.carousel-controls) {
+  gap: 16px;
+}
+.gallery :global(.carousel-arrow) {
+  width: 40px;
+  height: 40px;
+}
+.gallery img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--paper);
+  pointer-events: none;
+}
+.gallery :global(.carousel-dot.is-active .carousel-dot-mark) {
+  background: var(--link);
+}
+.caption,
+.zoom header {
+  display: flex;
+  position: relative;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.caption {
+  margin: 14px auto 0;
+  max-width: 740px;
+  text-align: left;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+  min-height: 66px;
+}
+.caption strong {
+  display: block;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+}
+.caption button,
+.zoom button {
+  width: 42px;
+  height: 42px;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+}
+.zoom {
+  margin: auto;
+  width: min(96vw, 1440px);
+  max-width: none;
+  max-height: 96dvh;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: var(--ink);
+  background: var(--paper);
+}
+.zoom::backdrop {
+  background: #101317cc;
+  backdrop-filter: blur(6px);
+}
+.zoom header {
+  padding: 8px 14px;
+  font-weight: 550;
+}
+.zoom > div {
+  max-height: calc(96dvh - 62px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.zoom img {
+  width: 100%;
+  min-width: 980px;
+  max-width: none;
+}
+@media (max-width: 850px) {
+  .choices {
+    margin-bottom: 20px;
+    background: transparent;
+    padding: 0;
+  }
+  .intro h2 {
+    margin-bottom: 20px;
+  }
+  .choices button {
+    padding: 8px 10px;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .caption {
+    min-height: 90px;
+    margin-top: 8px;
+  }
+}
+@media (max-width: 700px) {
+  .gallery :global(.carousel-stage) {
+    mask-image: none;
+  }
+}
+@media (max-width: 530px) {
+  .choices button {
+    flex-direction: column;
+    font-size: 11px;
+    flex: 1;
+    padding: 8px 1px;
+    letter-spacing: -0.03em;
+  }
+  .choices {
+    gap: 2px;
+  }
+  .gallery :global(.carousel-controls) {
+    gap: 6px;
+  }
+}
+@media (max-width: 380px) {
+  .choices button {
+    flex: 0 1 auto;
+    padding: 6px 8px;
+    flex-direction: row;
+    font-size: 12px;
+  }
+}

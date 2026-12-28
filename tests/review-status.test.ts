@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, afterAll, beforeAll, expect, test, vi } from "vitest";
+import { readResult } from "@/lib/action-result";
 import { TIER_LIMITS } from "../src/modules/payment/lib/limits";
 import { compareFindings } from "../src/modules/review/lib/findings";
 import {
@@ -7,6 +8,9 @@ import {
   startDatabase,
 } from "./helpers/postgres";
 
+afterEach(() => {
+  vi.useRealTimers();
+});
 let database: Awaited<ReturnType<typeof startDatabase>>;
 let userId: string | null;
 const githubPull = vi.fn();
@@ -63,6 +67,7 @@ test.each(["legacy", "graph"] as const)(
         head: { sha: headSha },
       },
     });
+    vi.useFakeTimers({ toFake: ["performance"] });
     const input = { repositoryId: repo.id, prNumber: 1, privateReview: true };
     githubViewer.mockResolvedValue({ data: { id: 32 } });
     await expect(requestReview(input)).resolves.toEqual({
@@ -79,6 +84,18 @@ test.each(["legacy", "graph"] as const)(
       status: "existing",
       reviewId: id,
     });
+    const calls = githubPull.mock.calls.length;
+    await expect(
+      requestReview({ ...input, privateReview: false }),
+    ).resolves.toMatchObject({ status: "rate-limited", retryAfterSeconds: 10 });
+    expect(githubPull).toHaveBeenCalledTimes(calls);
+    expect(await db.review.count({ where: { repositoryId: repo.id } })).toBe(1);
+    expect(
+      await db.repositoryReviewUsage.findUnique({
+        where: { repositoryId: repo.id },
+      }),
+    ).toMatchObject({ count: 1 });
+    vi.advanceTimersByTime(10000);
     await expect(
       requestReview({ ...input, privateReview: false }),
     ).resolves.toMatchObject({ status: "queued" });
@@ -185,7 +202,7 @@ test("on-demand reviews resolve the live head and reuse the same reservation and
   githubPull.mockReset().mockResolvedValue({
     pull: { state: "open", draft: true, head: { sha: head } },
   });
-  expect((await reviewRequestOptions()).repositories).toMatchObject([
+  expect(readResult(await reviewRequestOptions()).repositories).toMatchObject([
     { id: repo.id },
   ]);
   await expect(
@@ -199,6 +216,7 @@ test("on-demand reviews resolve the live head and reuse the same reservation and
     }),
   ).resolves.toEqual({ status: "invalid" });
   expect(githubPull).not.toHaveBeenCalled();
+  vi.useFakeTimers({ toFake: ["performance"] });
   const input = { repositoryId: repo.id, prNumber: 12 };
   const results = await Promise.all([
     requestReview(input),
@@ -238,6 +256,7 @@ test("on-demand reviews resolve the live head and reuse the same reservation and
   githubPull.mockResolvedValue({
     pull: { state: "open", head: { sha: "b".repeat(40) } },
   });
+  vi.advanceTimersByTime(20000);
   await expect(requestReview(input)).resolves.toEqual({ status: "quota" });
   expect(await db.review.count({ where: { repositoryId: repo.id } })).toBe(1);
   expect(
@@ -375,7 +394,20 @@ test("review dashboard reads only the owner's projected rows and safely paginate
       },
     ],
   });
-  const first = await listReviews({ limit: 1 });
+  const first = readResult(await listReviews({ limit: 1 }));
+  const match = readResult(
+    await listReviews({ search: "TEST review", limit: 1 }),
+  );
+  expect(match.next).toBe("status-b");
+  expect(
+    readResult(
+      await listReviews({ search: "#1", after: match.next }),
+    ).reviews.map((row) => row.id),
+  ).toEqual(["status-a"]);
+  expect(readResult(await listReviews({ search: "%" })).reviews).toEqual([]);
+  expect(
+    readResult(await listReviews({ search: repo.name })).reviews,
+  ).toHaveLength(2);
   expect(first.next).toBe("status-b");
   expect(first.reviews).toMatchObject([
     { id: "status-b", status: "POSTED", githubPostUrl: null },
@@ -383,7 +415,7 @@ test("review dashboard reads only the owner's projected rows and safely paginate
   expect(JSON.stringify(first)).not.toMatch(
     /Checkpoint draft|Private diff|Private snippet|Private error/,
   );
-  const second = await listReviews({ after: first.next });
+  const second = readResult(await listReviews({ after: first.next }));
   expect(second.reviews).toMatchObject([
     { id: "status-a", status: "POSTING", headSha: "abcdef12" },
   ]);
@@ -404,11 +436,11 @@ test("review dashboard reads only the owner's projected rows and safely paginate
     where: { id: repo.id },
     data: { disconnectedAt: new Date() },
   });
-  expect((await listReviews({ connection: "Connected" })).reviews).toHaveLength(
-    0,
-  );
   expect(
-    (await listReviews({ connection: "Disconnected" })).reviews,
+    readResult(await listReviews({ connection: "Connected" })).reviews,
+  ).toHaveLength(0);
+  expect(
+    readResult(await listReviews({ connection: "Disconnected" })).reviews,
   ).toHaveLength(2);
   expect(await getReviewDetail("status-b")).toMatchObject({
     disconnected: true,
@@ -477,7 +509,9 @@ test("follow-up compares same-mode revisions and keeps missing findings open for
       findings: [{ ...old, line: 5 }, added],
     },
   });
-  expect((await getReviewDetail(current.id))?.findingFollowUp).toMatchObject({
+  expect(
+    readResult(await getReviewDetail(current.id))?.findingFollowUp,
+  ).toMatchObject({
     previous: { id: previous.id },
     compared: true,
     entries: [

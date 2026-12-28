@@ -6,8 +6,12 @@ import { githubLogin } from "./github-login";
 import StickyHeader from "./StickyHeader";
 import HeroSection from "./HeroSection";
 import ProblemSection from "./ProblemSection";
+import TechnologyStrip from "./TechnologyStrip";
 import ReviewComparison from "./ReviewComparison";
 import PipelineSection from "./PipelineSection";
+import DashboardShowcase from "./DashboardShowcase";
+import PlansSection from "./PlansSection";
+import SecuritySection from "./SecuritySection";
 import TrustSection from "./TrustSection";
 import SignInSection from "./SignInSection";
 import LoginUI from "./LoginUI";
@@ -42,12 +46,24 @@ export default function LoginPage({
 
   return (
     <div className={s.page} id="top">
-      <StickyHeader onGithubLogin={handleGithubLogin} isLoading={isLoading} />
+      <StickyHeader
+        onGithubLogin={handleGithubLogin}
+        isLoading={isLoading}
+        error={error}
+      />
       <div className="flex-1">
-        <HeroSection onGithubLogin={handleGithubLogin} isLoading={isLoading} />
+        <HeroSection
+          error={!!error}
+          onGithubLogin={handleGithubLogin}
+          isLoading={isLoading}
+        />
         <ProblemSection />
+        <TechnologyStrip />
         <PipelineSection />
+        <DashboardShowcase />
         <ReviewComparison />
+        <SecuritySection />
+        <PlansSection />
         <TrustSection />
         <SignInSection>
           <LoginUI

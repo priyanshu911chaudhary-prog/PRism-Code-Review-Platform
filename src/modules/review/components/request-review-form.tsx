@@ -1,4 +1,6 @@
 "use client";
+import { readResult, RateLimitError } from "@/lib/action-result";
+import { useRetryCountdown } from "@/hooks/use-retry-countdown";
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -30,11 +32,13 @@ export function RequestReviewForm() {
   const queryClient = useQueryClient();
   const options = useQuery({
     queryKey: ["review-request-options"],
-    queryFn: reviewRequestOptions,
+    queryFn: async () => readResult(await reviewRequestOptions()),
   });
+  const [seconds, wait] = useRetryCountdown();
   const request = useMutation({
     mutationFn: requestReview,
     onSuccess: (result) => {
+      if (result.status === "rate-limited") wait(result.retryAfterSeconds);
       if (result.status === "queued" || result.status === "existing")
         void queryClient.invalidateQueries({ queryKey: ["reviews"] });
     },
@@ -42,12 +46,13 @@ export function RequestReviewForm() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (seconds || request.isPending) return;
     request.mutate({ repositoryId, prNumber: Number(prNumber), privateReview });
   }
 
   return (
     <section
-      className="rounded-2xl border bg-gradient-to-r from-secondary/65 to-card p-5 sm:p-6"
+      className="rounded-2xl border border-primary-text/30 bg-card p-5 sm:p-6"
       aria-labelledby="on-demand-title"
     >
       <h2 className="font-semibold tracking-tight text-lg" id="on-demand-title">
@@ -68,7 +73,9 @@ export function RequestReviewForm() {
           variant="outline"
           onClick={() => void options.refetch()}
         >
-          Retry loading repositories
+          {options.error instanceof RateLimitError
+            ? options.error.message
+            : "Retry loading repositories"}
         </Button>
       )}
       {options.data?.disabled ? (
@@ -116,9 +123,10 @@ export function RequestReviewForm() {
                 }}
               />
             </label>
-            <label className="flex h-9 items-center gap-2 text-sm">
+            <label className="flex h-9 items-center gap-2 rounded-lg bg-muted px-3 text-sm">
               <input
                 type="checkbox"
+                className="size-4 accent-primary"
                 checked={privateReview}
                 aria-describedby="pre-review-visibility"
                 disabled={request.isPending}
@@ -131,17 +139,21 @@ export function RequestReviewForm() {
             </label>
             <Button
               type="submit"
-              disabled={!repositoryId || !prNumber || request.isPending}
+              disabled={
+                !repositoryId || !prNumber || request.isPending || seconds > 0
+              }
             >
-              {request.isPending
-                ? "Requesting…"
-                : privateReview
-                  ? "Request pre-review"
-                  : "Request review"}
+              {seconds
+                ? `Retry in ${seconds}s`
+                : request.isPending
+                  ? "Requesting…"
+                  : privateReview
+                    ? "Request pre-review"
+                    : "Request review"}
             </Button>
             <p
               id="pre-review-visibility"
-              className="w-full text-sm text-muted-foreground"
+              className="w-full border-t pt-3 text-sm text-muted-foreground"
             >
               {privateReview
                 ? "Only you can see this result in PRism. It uses the repository review quota. To prevent a separate automatic GitHub review, pause automatic reviews or enable Skip drafts until ready for a draft PR."
@@ -177,6 +189,12 @@ export function RequestReviewForm() {
                 Open review
               </Link>
             </>
+          ) : request.data.status === "rate-limited" ? (
+            seconds ? (
+              "Too many requests. No review credit was used."
+            ) : (
+              "You can try again now."
+            )
           ) : (
             errors[request.data.status]
           )}

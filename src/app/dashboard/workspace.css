@@ -3,20 +3,12 @@
     min-width: 0;
     --card-spacing: clamp(1rem, 2vw, 1.45rem);
     border: 1px solid var(--border);
-    box-shadow: 0 3px 8px -5px #17174416;
+    box-shadow: 0 3px 8px -5px #10131716;
   }
 }
 .workspace [data-slot="card-title"] {
   font-weight: 600;
   letter-spacing: -0.015em;
-}
-.workspace [data-slot="button"][data-variant="default"] {
-  background: linear-gradient(112deg, #6148e8, #5735c5);
-  color: white;
-  box-shadow: 0 3px 8px #4c30be21;
-}
-.workspace [data-slot="button"][data-variant="default"]:hover {
-  filter: brightness(1.08);
 }
 .workspace input:not([type="checkbox"]),
 .workspace select {
@@ -31,6 +23,18 @@
   fill: var(--muted-foreground);
 }
 .workspace .prose {
+  --tw-prose-body: var(--foreground);
+  --tw-prose-headings: var(--foreground);
+  --tw-prose-bold: var(--foreground);
+  --tw-prose-code: var(--foreground);
+  --tw-prose-links: var(--primary-text);
+  --tw-prose-pre-code: var(--foreground);
+  --tw-prose-pre-bg: var(--muted);
+  --tw-prose-th-borders: var(--border);
+  --tw-prose-td-borders: var(--border);
+  --tw-prose-quotes: var(--muted-foreground);
+  --tw-prose-quote-borders: var(--teal);
+  --tw-prose-hr: var(--border);
   overflow-wrap: anywhere;
 }
 .workspace .prose :where(pre, table) {
@@ -52,7 +56,7 @@
     transition: opacity 0.25s;
     background: radial-gradient(
       260px circle at var(--spot-x, 50%) var(--spot-y, 50%),
-      color-mix(in srgb, var(--primary) 13%, transparent),
+      color-mix(in srgb, var(--primary-text) 13%, transparent),
       transparent
     );
   }
@@ -60,6 +64,106 @@
     opacity: 1;
   }
   .workspace .spotlight:hover {
-    border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+    border-color: color-mix(in srgb, var(--primary-text) 35%, var(--border));
+  }
+}
+
+.workspace-threads {
+  position: absolute;
+  inset: 0 0 0 19%;
+  pointer-events: none;
+  z-index: -1;
+  mask-image: linear-gradient(90deg, transparent 16%, black 48%);
+  background: radial-gradient(
+    ellipse at 80% 60%,
+    color-mix(in srgb, var(--teal) 16%, transparent),
+    transparent 70%
+  );
+}
+.workspace-threads canvas {
+  opacity: 0.82;
+}
+.workspace-heading {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 20px;
+  padding: clamp(18px, 2vw, 28px);
+  border: 1px solid color-mix(in srgb, var(--primary-text) 20%, var(--border));
+  background: linear-gradient(
+    112deg,
+    color-mix(in srgb, var(--primary-text) 11%, var(--card)),
+    var(--card) 55%,
+    color-mix(in srgb, var(--teal) 13%, var(--card))
+  );
+}
+.workspace-heading::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(
+      color-mix(in srgb, var(--teal) 29%, transparent) 1px,
+      transparent 1.3px
+    )
+    center/15px 15px;
+  mask-image: linear-gradient(90deg, transparent 46%, black);
+}
+.workspace-emblem {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 50px;
+  height: 50px;
+  border-radius: 16px;
+  background: var(--primary);
+  color: white;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--primary) 22%, transparent);
+}
+.workspace .stat-tile {
+  --tile-color: var(--primary-text);
+  background: linear-gradient(
+    125deg,
+    color-mix(in srgb, var(--tile-color) 10%, var(--card)),
+    var(--card) 88%
+  );
+  border-color: color-mix(in srgb, var(--tile-color) 18%, var(--border));
+}
+.workspace .stat-tile:nth-child(even) {
+  --tile-color: var(--teal);
+}
+.workspace .stat-tile > div:nth-child(2) {
+  color: var(--tile-color);
+}
+[data-slot="sidebar-menu-button"][data-active="true"] {
+  background: var(--primary);
+  color: white;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+[data-slot="sidebar-menu-button"][data-active="true"]:hover {
+  background: var(--primary);
+  color: white;
+}
+.workspace [data-slot="tabs-trigger"][data-state="active"] {
+  background: var(--primary);
+  color: white;
+}
+.workspace [data-slot="progress-indicator"] {
+  background: linear-gradient(90deg, var(--primary), var(--teal));
+}
+@media (max-width: 767px) {
+  .workspace-threads {
+    inset: 0;
+    opacity: 0.42;
+    mask-image: linear-gradient(95deg, transparent 10%, black);
+  }
+  .workspace-emblem {
+    height: 38px;
+    width: 38px;
+    border-radius: 11px;
+  }
+  .workspace-heading h1 {
+    font-size: 1.55rem;
   }
 }

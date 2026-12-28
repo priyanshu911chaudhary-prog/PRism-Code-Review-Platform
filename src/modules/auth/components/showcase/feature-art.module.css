@@ -1,0 +1,241 @@
+/* Adapted from React Bits Folder Float, Folder and Rewrite Diff.
+   See src/components/ui/react-bits-LICENSE.md. */
+.folderFloat,
+.folder {
+  --back: #16499c;
+  --face: #2563cf;
+  position: relative;
+  isolation: isolate;
+  width: 138px;
+  height: 94px;
+  margin-top: 40px;
+  border-radius: 12px;
+  perspective: 600px;
+}
+.folder {
+  --back: #006466;
+  --face: #00797a;
+}
+.back,
+.front,
+.paper,
+.sheet,
+.file {
+  position: absolute;
+  border-radius: 11px;
+  transition:
+    translate 0.35s ease,
+    transform 0.46s cubic-bezier(0.22, 1.35, 0.44, 1);
+}
+.back {
+  inset: 0;
+  background: var(--back);
+  box-shadow: 0 10px 22px -7px #14094144;
+}
+.back::before {
+  content: "";
+  position: absolute;
+  top: -12px;
+  left: 0;
+  width: 44%;
+  height: 23px;
+  border-radius: 10px 12px 0 0;
+  background: inherit;
+}
+.front {
+  inset: 25% 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 550;
+  color: white;
+  background: linear-gradient(
+    175deg,
+    color-mix(in srgb, var(--face) 74%, white),
+    var(--face) 64%
+  );
+  box-shadow:
+    inset 0 1px 1px #ffffff80,
+    0 -5px 12px #09052226;
+  transform-origin: 50% 100%;
+  transform: rotateX(-16deg);
+}
+.folderFloat .front {
+  background: linear-gradient(160deg, #82b6ffcc, #195ac4e8 75%);
+  backdrop-filter: blur(5px);
+}
+.folder .front {
+  background: linear-gradient(160deg, #48d7cec9, #00797acc 76%);
+  backdrop-filter: blur(5px);
+}
+.paper {
+  inset: 6% 8% 20%;
+  background: #d8e7ff;
+  transform: rotate(-4deg);
+}
+.paper::before {
+  content: "";
+  position: absolute;
+  inset: 3px 0;
+  background: white;
+  border-radius: inherit;
+  transform: rotate(9deg);
+}
+.file,
+.sheet {
+  color: var(--back);
+  background: white;
+  box-shadow:
+    0 3px 9px #1e124322,
+    inset 0 0 0 1px #26154919;
+  display: flex;
+  align-items: center;
+}
+.file {
+  font:
+    11px ui-monospace,
+    monospace;
+  justify-content: center;
+  width: 84px;
+  gap: 3px;
+  left: calc(50% - 42px);
+  height: 25px;
+  top: 0;
+  transform: translate(var(--x), var(--y)) rotate(var(--turn));
+}
+.file:nth-child(3) {
+  --x: -50px;
+  --y: -11px;
+  --turn: -10deg;
+}
+.file:nth-child(4) {
+  --x: 50px;
+  --y: -11px;
+  --turn: 10deg;
+}
+.file:nth-child(5) {
+  --x: 0px;
+  --y: -48px;
+  --turn: -2deg;
+}
+.sheet {
+  top: 0;
+  left: calc(50% - 34px);
+  width: 68px;
+  height: 84px;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  transform-origin: 50% 100%;
+  transform: translateX(var(--offset, 0px)) rotate(var(--turn))
+    translateY(var(--y));
+}
+.sheet::after {
+  content: "";
+  height: 10px;
+  width: 70%;
+  border-block: 3px solid #cbecea;
+}
+.sheet:nth-child(2) {
+  --turn: -22deg;
+  --offset: -12px;
+  --y: -13px;
+}
+.sheet:nth-child(3) {
+  --turn: 22deg;
+  --offset: 12px;
+  --y: -13px;
+}
+.sheet:nth-child(4) {
+  --turn: 0deg;
+  --y: -27px;
+}
+:is(.folder, .folderFloat)[aria-expanded="true"] .front {
+  transform: rotateX(-48deg);
+}
+.folderFloat[aria-expanded="true"] .file {
+  transform: translate(calc(var(--x) * 1.14), calc(var(--y) - 13px));
+}
+.folder[aria-expanded="true"] .sheet {
+  transform: translateX(var(--offset, 0px)) rotate(calc(var(--turn) * 1.5))
+    translateY(calc(var(--y) - 27px));
+}
+@media (hover: hover) {
+  :is(.folder, .folderFloat):hover .front {
+    transform: rotateX(-40deg);
+  }
+  .folderFloat:hover:not([aria-expanded="true"]) .file {
+    translate: 0 -8px;
+  }
+  .folder:hover .sheet {
+    translate: 0 -9px;
+  }
+}
+.diff {
+  width: min(230px, 94%);
+  padding: 7px;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 24px -10px #24165244;
+  font-size: 13px;
+  font-weight: 550;
+}
+.diff div,
+.diff button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.diff div {
+  padding: 4px 7px 10px;
+}
+.diff span {
+  margin-left: auto;
+  font: 12px monospace;
+  color: var(--muted);
+}
+.diff code {
+  display: block;
+  padding: 13px 0;
+  background: var(--tint);
+  border-radius: 8px;
+  font-size: 14px;
+}
+.diff del,
+.diff ins {
+  padding: 3px 5px;
+  border-radius: 5px;
+}
+.diff del {
+  background: #ff858a1c;
+  color: var(--error);
+}
+.diff ins {
+  background: #58d49f26;
+  color: var(--success);
+  text-decoration: none;
+}
+.diff button {
+  width: 100%;
+  justify-content: center;
+  color: var(--link);
+  margin-top: 5px;
+  padding: 7px 0;
+  border-radius: 8px;
+}
+.diff button:hover {
+  background: var(--tint);
+}
+@media (prefers-reduced-motion: reduce) {
+  .front,
+  .file,
+  .sheet {
+    transition: none;
+  }
+}

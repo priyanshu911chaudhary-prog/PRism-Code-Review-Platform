@@ -1,4 +1,5 @@
 "use client";
+import { readResult } from "@/lib/action-result";
 
 import {
   Card,
@@ -28,9 +29,13 @@ export function ProfilePage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
 
-  const { data: profile, isLoading } = useQuery({
+  const {
+    data: profile,
+    isLoading,
+    error,
+  } = useQuery({
     queryKey: ["user-profile"],
-    queryFn: async () => await getUserProfile(),
+    queryFn: async () => readResult(await getUserProfile()),
     staleTime: 1000 * 60 * 5,
     refetchOnWindowFocus: false,
   });
@@ -45,7 +50,7 @@ export function ProfilePage() {
 
   const updateMutation = useMutation({
     mutationFn: async (data: { name: string; email: string }) => {
-      const result = await updateUserProfile({ name: data.name });
+      const result = readResult(await updateUserProfile({ name: data.name }));
       if (data.email !== profile?.email) {
         const change = await authClient.changeEmail({
           newEmail: data.email,
@@ -76,6 +81,7 @@ export function ProfilePage() {
     updateMutation.mutate({ name, email });
   };
 
+  if (error) return <p role="alert">{error.message}</p>;
   if (isLoading) {
     return (
       <Card>
@@ -117,7 +123,7 @@ export function ProfilePage() {
 
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-8">
-          <div className="flex flex-wrap items-center gap-5 p-5 rounded-xl bg-gradient-to-r from-secondary to-muted/30">
+          <div className="flex flex-wrap items-center gap-5 p-5 rounded-xl bg-teal-accent/10">
             <Blobatar
               name={profile?.id || name || "User"}
               src={profile?.image || undefined}

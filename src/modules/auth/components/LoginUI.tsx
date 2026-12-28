@@ -1,5 +1,6 @@
 "use client";
 
+import { ACCOUNT_REVIEWS, TIER_LIMITS } from "@/modules/payment/lib/limits";
 import { authClient } from "@/lib/authClient";
 import { useRouter } from "next/navigation";
 import s from "./showcase/showcase.module.css";
@@ -49,7 +50,15 @@ const LoginUI = ({
 
   return (
     <div>
-      <h2>Try PRism on your next pull request.</h2>
+      <h2 id="signin-title">
+        Start reviewing <span>for free.</span>
+      </h2>
+      <p className={s.offer}>
+        {ACCOUNT_REVIEWS.FREE} lifetime reviews · Up to{" "}
+        {TIER_LIMITS.FREE.repositories} connected repositories ·{" "}
+        {TIER_LIMITS.FREE.reviewsPerRepo} reviews per repository
+      </p>
+
       {error && (
         <p role="alert" className="mb-4 text-sm text-destructive text-center">
           {error}
@@ -58,6 +67,7 @@ const LoginUI = ({
 
       <Button
         className={s.primary}
+        aria-busy={isLoading}
         onClick={onGithubLogin}
         disabled={isLoading}
       >
@@ -72,14 +82,17 @@ const LoginUI = ({
       {demo && (
         <Button
           variant="secondary"
-          className="mx-auto mt-4 flex"
+          className={s.demoLogin}
           onClick={handleDemoLogin}
           disabled={isLoading}
         >
           Sign in with Demo Account
         </Button>
       )}
-      <p>GitHub sign-in requests access to your repositories.</p>
+      <p>
+        GitHub will ask for repository access. You choose which repositories to
+        connect in PRism.
+      </p>
     </div>
   );
 };

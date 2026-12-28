@@ -4,6 +4,9 @@
 .next
 node_modules
 src/generated
+src/__fixtures__/polar
 coverage
+docs/images
+docs/media
 logs
 *.log

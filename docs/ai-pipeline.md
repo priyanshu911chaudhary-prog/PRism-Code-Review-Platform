@@ -1,5 +1,7 @@
 # AI review pipeline
 
+**V1 routing.** Free uses Legacy and Pro uses Graph. See [current limits and coverage](v1-limits.md) and [review metering](queue.md#review-routing-and-costs). The experiments below describe the versions tested at the time.
+
 ## Baseline at `e436981`
 
 **Indexing.** The RabbitMQ `index-repo` handler resolves the connection's GitHub credential and recursively calls the repository contents API without a commit ref. It downloads each file before checking its extension and accumulates the accepted files in memory. Each file produces one Gemini embedding from the first 8,000 JavaScript string units of the combined path header and file text. The path therefore consumes part of the limit. Pinecone receives batches of 100 after all embeddings finish. Each vector stores the same truncated input as readable metadata alongside the path and the repository's owner/name. The vector ID flattens path separators to underscores.
@@ -145,7 +147,7 @@ The parser was repaired after inspecting the first results. Explicit locations a
 
 ## Rollout and archived clean reviews
 
-Workers use `REVIEW_PIPELINE=legacy` by default. Set it to `graph` to opt in. A review keeps its initial selection through retries. Lexical retrieval searches only each chunk's path and length-capped snippet. An identifier occurring exclusively beyond that snippet cannot contribute a lexical hit for that chunk. Semantic retrieval can still return it, so keyword recall depends on where the term falls within the chunk.
+New reservations select the pipeline from the active plan. Retries keep that selection. `REVIEW_PIPELINE` is a fallback for older unassigned jobs. Lexical retrieval searches each chunk's path and length-capped snippet. Only semantic retrieval can match a term that appears exclusively beyond that snippet in the chunk.
 
 The two development-subset clean graph trials both posted “No findings met the evidence threshold.” Each had one successful specialist request and four HTTP 429 responses. For 15-label only security returned. For 16-total only logic returned. The archived ledger contains usage and status, while the review JSON contains the final body. Neither archive contains the successful specialist’s proposals or individual critique decisions. There are zero posted assertions to classify in either trial. They provide little evidence about clean-PR performance when all specialists are available.
 

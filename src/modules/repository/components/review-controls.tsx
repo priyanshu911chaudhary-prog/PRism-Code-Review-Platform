@@ -13,7 +13,11 @@ export function ReviewControls(props: {
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: updateReviewControl,
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      if (!result.success) {
+        toast.error(result.message);
+        return;
+      }
       await queryClient.invalidateQueries({
         queryKey: ["repository-review-readiness"],
       });

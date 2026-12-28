@@ -1,4 +1,5 @@
 "use server";
+import { rateLimit } from "@/lib/rate-limit";
 
 import prisma from "@/lib/db";
 import { auth } from "@/lib/auth";
@@ -12,6 +13,7 @@ import { headers } from "next/headers";
 import { z } from "zod";
 
 const listInput = z.strictObject({
+  search: z.string().trim().max(100).default(""),
   connection: z.enum(["All", "Connected", "Disconnected"]).default("All"),
   after: reviewId.optional(),
   limit: z.int().min(1).max(50).default(20),
@@ -40,8 +42,24 @@ async function owner() {
 
 export async function listReviews(input: unknown = {}) {
   const { repository } = await owner();
-  const { after, limit, connection } = listInput.parse(input);
-  const scope = {
+  const { after, limit, connection, search } = listInput.parse(input);
+  const limited = rateLimit(repository.userId, "history");
+  if (limited) return limited;
+  const number = /^#?\d+$/.test(search) ? Number(search.replace("#", "")) : 0;
+  const contains = search.replace(/[\\%_]/g, "\\$&");
+  const scope: Prisma.ReviewWhereInput = {
+    // Keep search separate from the pagination OR, including for cursor validation.
+    AND: search
+      ? {
+          OR: [
+            { prTitle: { contains, mode: "insensitive" } },
+            { repository: { name: { contains, mode: "insensitive" } } },
+            ...(number > 0 && number <= 2147483647
+              ? [{ prNumber: number }]
+              : []),
+          ],
+        }
+      : undefined,
     repository: {
       ...repository,
       disconnectedAt:
@@ -90,8 +108,11 @@ export async function listReviews(input: unknown = {}) {
 
 export async function getReviewDetail(id: unknown) {
   const scope = await owner();
+  const parsedId = reviewId.parse(id);
+  const limited = rateLimit(scope.repository.userId, "detail");
+  if (limited) return limited;
   const row = await prisma.review.findFirst({
-    where: { ...scope, id: reviewId.parse(id) },
+    where: { ...scope, id: parsedId },
     select: {
       ...summaryFields,
       review: true,
@@ -145,6 +166,7 @@ export async function getReviewDetail(id: unknown) {
   const before = findingSnapshot.safeParse(previous?.findings).data;
   return {
     id: row.id,
+    prNumber: row.prNumber,
     prTitle: row.prTitle,
     pipeline: row.pipeline,
     status: row.status,
@@ -183,6 +205,8 @@ export async function getReviewDetail(id: unknown) {
 export async function listReviewSkips(filter: unknown = "All") {
   const { repository } = await owner();
   const connection = listInput.shape.connection.parse(filter);
+  const limited = rateLimit(repository.userId, "skips");
+  if (limited) return limited;
   const scope = {
     repository: {
       ...repository,

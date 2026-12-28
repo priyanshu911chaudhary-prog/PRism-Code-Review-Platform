@@ -12,8 +12,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { Empty, EmptyTitle, EmptyDescription } from "@/components/ui/empty";
 
 const calendarTheme = {
-  light: ["#eef0fa", "#c6bcff", "#a08afa", "#7960ee", "#5231c1"],
-  dark: ["#282b44", "#493d84", "#7155da", "#9882ff", "#c3b6ff"],
+  light: ["#edf1f5", "#b8d7ff", "#78a9ec", "#397cd9", "#1657b8"],
+  dark: ["#28313b", "#20477c", "#2563cf", "#478dee", "#82b6ff"],
 };
 
 const ContributionGraph = ({

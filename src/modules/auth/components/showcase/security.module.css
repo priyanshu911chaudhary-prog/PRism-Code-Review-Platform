@@ -1,0 +1,213 @@
+.security {
+  width: min(1120px, 90%);
+  margin: auto;
+  padding-block: clamp(50px, 6vw, 84px);
+  border-bottom: 1px solid var(--line);
+}
+.security h2 {
+  font-weight: 600;
+  font-size: clamp(34px, 3.3vw, 54px);
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+  margin: 12px 0 36px;
+  text-wrap: balance;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(28px, 5vw, 70px);
+  align-items: center;
+}
+.demo {
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: clamp(18px, 3vw, 36px);
+  background:
+    radial-gradient(
+        color-mix(in srgb, var(--link) 16%, transparent) 1px,
+        transparent 1px
+      )
+      center/16px 16px,
+    radial-gradient(ellipse at 50% 40%, #2563cf33, transparent 70%),
+    var(--tint);
+}
+.toggle,
+.toggle button,
+.message div,
+.controls > div,
+.data summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.toggle {
+  margin: auto;
+  padding: 5px;
+  width: fit-content;
+  border-radius: 50px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  gap: 3px;
+}
+.toggle button {
+  padding: 9px 16px;
+  border-radius: 50px;
+  color: var(--muted);
+  font-weight: 550;
+  font-size: 14px;
+}
+.toggle button[aria-pressed="true"] {
+  background: var(--action);
+  color: white;
+}
+.message {
+  background: var(--paper);
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  padding: 20px;
+  margin: 28px auto;
+  max-width: 355px;
+  box-shadow: 0 14px 30px -14px #195ac44d;
+  font-size: 15px;
+  font-weight: 550;
+}
+.message div:first-child {
+  min-height: 26px;
+}
+.message svg {
+  flex-shrink: 0;
+}
+.message :global(svg[width="23"]) path {
+  fill: var(--ink);
+}
+.message span {
+  margin-left: auto;
+  font: 13px monospace;
+  color: var(--muted);
+}
+.comment {
+  border-top: 1px solid var(--line);
+  margin: 15px 0 8px;
+  padding-top: 15px;
+}
+.status {
+  font-size: 13px;
+  color: var(--link);
+}
+.security p {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.preview p {
+  text-align: center;
+  text-wrap: balance;
+  min-height: 4.8em;
+  color: var(--ink);
+}
+
+.controls > div {
+  align-items: start;
+  gap: 16px;
+  padding-block: 22px;
+}
+.controls > div + div {
+  border-top: 1px solid var(--line);
+}
+.controls span {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: var(--tint);
+  color: var(--link);
+}
+.controls h3 {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  margin-bottom: 5px;
+}
+.data {
+  margin-top: 24px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0 20px;
+}
+.data summary {
+  padding: 17px 0;
+  font-weight: 550;
+  list-style: none;
+}
+.data summary::-webkit-details-marker {
+  display: none;
+}
+.data summary svg {
+  color: var(--link);
+  flex-shrink: 0;
+}
+.data summary:after {
+  content: "+";
+  margin-left: auto;
+  font-size: 20px;
+}
+.data[open] summary:after {
+  content: "−";
+}
+.data p {
+  padding-bottom: 20px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .message {
+    animation: arrive 0.3s ease-out;
+  }
+}
+@keyframes arrive {
+  from {
+    transform: translateY(6px);
+    opacity: 0.4;
+  }
+}
+@media (max-width: 800px) {
+  .grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .preview p {
+    min-height: 0;
+  }
+  .controls > div {
+    padding-block: 16px;
+  }
+  .data {
+    margin-top: 8px;
+  }
+}
+@media (max-width: 440px) {
+  .toggle button {
+    padding: 8px 11px;
+    font-size: 13px;
+  }
+  .message {
+    padding: 14px;
+    font-size: 13px;
+  }
+  .message span {
+    font-size: 11px;
+  }
+  .controls span {
+    width: 34px;
+    height: 34px;
+  }
+  .security p {
+    font-size: 14px;
+  }
+  .data {
+    padding-inline: 14px;
+  }
+  .data summary {
+    font-size: 14px;
+  }
+}

@@ -71,7 +71,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@tailwindcss/typography": "^0.5.20",
-    "@testcontainers/postgresql": "^11.14.0",
+    "@testcontainers/postgresql": "^12.2.4",
     "@types/amqplib": "^0.10.8",
     "@types/node": "^20",
     "@types/nodemailer": "^8.0.2",
@@ -90,7 +90,7 @@
     "shadcn": "^4.21.0",
     "standardwebhooks": "^1.1.1",
     "tailwindcss": "^4",
-    "testcontainers": "^11.14.0",
+    "testcontainers": "^12.2.4",
     "tsx": "^4.23.15",
     "vitest": "^4.1.12"
   },
@@ -109,6 +109,12 @@
   "overrides": {
     "@prisma/config": {
       "effect": "3.22.1"
+    },
+    "prisma": {
+      "mysql2": "3.27.0"
+    },
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "6.1.6"
     }
   }
 }

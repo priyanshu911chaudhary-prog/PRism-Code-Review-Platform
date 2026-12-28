@@ -1,4 +1,5 @@
 "use client";
+import { useRetryCountdown } from "@/hooks/use-retry-countdown";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Clock3, RotateCw } from "lucide-react";
@@ -7,10 +8,14 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { retryIndexing, type repositoryReviewReadiness } from "../actions";
 
-type Status = Awaited<ReturnType<typeof repositoryReviewReadiness>>[number];
+type Status = Extract<
+  Awaited<ReturnType<typeof repositoryReviewReadiness>>,
+  unknown[]
+>[number];
 
 export function IndexProgress({ status }: { status: Status }) {
   const client = useQueryClient();
+  const [seconds, wait] = useRetryCountdown();
   const retry = useMutation({
     mutationFn: (version: string) =>
       retryIndexing({
@@ -18,8 +23,13 @@ export function IndexProgress({ status }: { status: Status }) {
         generation: status.generation,
         version,
       }),
-    onSuccess: ({ queued }) => {
-      if (queued) toast.success("Indexing queued");
+    onSuccess: (result) => {
+      if ("retryAfterSeconds" in result) {
+        wait(result.retryAfterSeconds);
+        toast.error(result.message);
+        return;
+      }
+      if (result.queued) toast.success("Indexing queued");
       else toast.info("Index status changed. Refreshing the repository.");
     },
     onError: () => toast.error("Could not queue indexing. Please try again."),
@@ -29,18 +39,22 @@ export function IndexProgress({ status }: { status: Status }) {
   const { retryVersion, indexNotice, progress, scheduledAt } = status;
   if (indexNotice)
     return (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/10 p-3 text-sm">
         <p className="flex-[1_1_16rem]">{indexNotice}</p>
         {retryVersion && (
           <Button
             type="button"
             size="sm"
             variant="outline"
-            disabled={retry.isPending}
+            disabled={retry.isPending || seconds > 0}
             onClick={() => retry.mutate(retryVersion)}
           >
             {retry.isPending ? <Spinner /> : <RotateCw />}
-            {retry.isPending ? "Queuing…" : "Retry indexing"}
+            {seconds
+              ? `Retry in ${seconds}s`
+              : retry.isPending
+                ? "Queuing…"
+                : "Retry indexing"}
           </Button>
         )}
       </div>
@@ -75,7 +89,7 @@ export function IndexProgress({ status }: { status: Status }) {
         className="flex flex-wrap items-center justify-between gap-2"
       >
         <span className="flex items-center gap-2 font-medium">
-          <Spinner className="text-primary" />
+          <Spinner className="text-primary-text" />
           {processed === total
             ? "Verifying index"
             : total === null && !processed && !chunks
@@ -97,7 +111,7 @@ export function IndexProgress({ status }: { status: Status }) {
             className="h-1.5 flex-1 overflow-hidden rounded-full bg-primary/15"
           >
             <div
-              className="h-full rounded-full bg-gradient-to-r from-primary to-cyan-500 motion-safe:transition-[width]"
+              className="h-full rounded-full bg-teal-accent motion-safe:transition-[width]"
               style={{ width: percent + "%" }}
             />
           </div>

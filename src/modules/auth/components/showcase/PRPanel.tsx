@@ -132,7 +132,7 @@ export function PRPanel() {
         </div>
         <div className={s.finding}>
           <div className="flex items-center gap-2">
-            <LogoSymbol className="size-5 text-violet-300" aria-hidden />
+            <LogoSymbol className="size-5" aria-hidden />
             <strong>PRism</strong>
             <span className={s.tag}>
               {fixed ? (

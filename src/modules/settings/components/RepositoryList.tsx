@@ -1,3 +1,6 @@
+"use client";
+import { HoldButton } from "@/components/ui/commit-controls";
+import { readResult } from "@/lib/action-result";
 import {
   Card,
   CardContent,
@@ -23,7 +26,6 @@ import { ExternalLink, Trash2 } from "lucide-react";
 
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -41,6 +43,7 @@ import { useState } from "react";
 export function RepositoryList() {
   const queryClient = useQueryClient();
 
+  const [selected, setSelected] = useState<string | null>(null);
   const [disconnectAllOpen, setDisconnectAllOpen] = useState<boolean>(false);
 
   const {
@@ -49,7 +52,7 @@ export function RepositoryList() {
     error,
   } = useQuery({
     queryKey: ["connected-repositories"],
-    queryFn: async () => await getConnectedRepositories(),
+    queryFn: async () => readResult(await getConnectedRepositories()),
     staleTime: 1000 * 60 * 2,
     refetchOnWindowFocus: false,
   });
@@ -69,6 +72,7 @@ export function RepositoryList() {
     onSuccess: (result) => {
       if (result?.success) {
         void queryClient.invalidateQueries();
+        setSelected(null);
         toast.success("Repository disconnected successfully");
       }
     },
@@ -79,7 +83,7 @@ export function RepositoryList() {
 
   const disconnectAllMutation = useMutation({
     mutationFn: async () => {
-      return await disconnectAllRepositories();
+      return readResult(await disconnectAllRepositories());
     },
     onSuccess: (result) => {
       void queryClient.invalidateQueries();
@@ -171,15 +175,12 @@ export function RepositoryList() {
                 <AlertDialogCancel disabled={disconnectAllMutation.isPending}>
                   Cancel
                 </AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={() => disconnectAllMutation.mutate()}
-                  disabled={disconnectAllMutation.isPending}
-                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                >
-                  {disconnectAllMutation.isPending
-                    ? "Disconnecting..."
-                    : "Disconnect All"}
-                </AlertDialogAction>
+                <HoldButton
+                  danger
+                  label="disconnect all"
+                  busy={disconnectAllMutation.isPending}
+                  onConfirm={() => disconnectAllMutation.mutate()}
+                />
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
@@ -190,7 +191,7 @@ export function RepositoryList() {
           {repositories?.map((repo) => (
             <div
               key={repo.id}
-              className="flex items-center justify-between gap-3 p-3 sm:p-4 border rounded-xl bg-muted/25 hover:bg-muted/50 transition-colors"
+              className="flex items-center justify-between gap-3 p-3 sm:p-4 border rounded-xl bg-secondary/25 hover:bg-secondary/50 transition-colors"
             >
               <div className="flex flex-col gap-1.5 min-w-0">
                 <div className="font-medium leading-none flex items-center gap-2">
@@ -223,7 +224,10 @@ export function RepositoryList() {
                     <ExternalLink className="h-4 w-4 text-muted-foreground" />
                   </a>
                 </Button>
-                <AlertDialog>
+                <AlertDialog
+                  open={selected === repo.id}
+                  onOpenChange={(open) => setSelected(open ? repo.id : null)}
+                >
                   <AlertDialogTrigger asChild>
                     <Button
                       variant="destructive"
@@ -231,6 +235,7 @@ export function RepositoryList() {
                       className="h-8 w-8"
                       disabled={disconnectMutation.isPending}
                       title="Disconnect Repository"
+                      aria-label={"Disconnect " + repo.name}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -252,15 +257,12 @@ export function RepositoryList() {
                       >
                         Cancel
                       </AlertDialogCancel>
-                      <AlertDialogAction
-                        onClick={() => disconnectMutation.mutate(repo)}
-                        disabled={disconnectMutation.isPending}
-                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                      >
-                        {disconnectMutation.isPending
-                          ? "Disconnecting..."
-                          : "Disconnect"}
-                      </AlertDialogAction>
+                      <HoldButton
+                        danger
+                        label="disconnect"
+                        busy={disconnectMutation.isPending}
+                        onConfirm={() => disconnectMutation.mutate(repo)}
+                      />
                     </AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>

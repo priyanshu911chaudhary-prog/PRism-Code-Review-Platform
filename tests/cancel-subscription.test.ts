@@ -42,6 +42,13 @@ test("checks ownership before canceling, then preserves access through the provi
     id: "sub",
     subscriptionUpdate: { cancelAtPeriodEnd: true },
   });
+  await expect(cancelSubscription()).resolves.toMatchObject({
+    success: false,
+    status: "rate-limited",
+  });
+  expect(provider.get).toHaveBeenCalledTimes(2);
+  expect(provider.update).toHaveBeenCalledTimes(1);
+  expect(write).toHaveBeenCalledTimes(1);
   expect(write).toHaveBeenCalledWith(
     expect.objectContaining({
       data: expect.objectContaining({

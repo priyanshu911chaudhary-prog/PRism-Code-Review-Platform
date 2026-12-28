@@ -1,0 +1,85 @@
+.strip {
+  width: min(1120px, 90%);
+  margin: 0 auto;
+  --space: clamp(52px, 6vw, 78px);
+  padding-block: calc(var(--space) + 8px) calc(var(--space) - 8px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.header::before,
+.header::after {
+  content: "";
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
+.header h2 {
+  text-transform: uppercase;
+  color: var(--muted);
+  font:
+    600 12px ui-monospace,
+    monospace;
+  letter-spacing: 0.15em;
+}
+.header button {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.header button:hover {
+  background: var(--tint);
+  color: var(--link);
+}
+.strip :global(.logoloop__label) {
+  font-size: 17px;
+  letter-spacing: -0.03em;
+}
+.strip img {
+  max-width: 112px;
+}
+.strip img[alt="React Bits"] {
+  border-radius: 50%;
+}
+:global(.dark) .strip img[alt="LangGraph"] {
+  filter: brightness(0) invert(1);
+}
+:global(.dark)
+  .strip
+  img:is(
+    [alt="GitHub"],
+    [alt="Next.js"],
+    [alt="Prisma"],
+    [alt="Better Auth"],
+    [alt="Pinecone"],
+    [alt="Radix UI"],
+    [alt="Lucide"],
+    [alt="Caddy"],
+    [alt="shadcn/ui"],
+    [alt="AI SDK"]
+  ) {
+  filter: invert(1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .header button {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .strip {
+    gap: 16px;
+  }
+  .strip :global(.logoloop__label) {
+    font-size: 15px;
+  }
+}
